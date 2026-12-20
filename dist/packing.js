@@ -1,0 +1,2 @@
+import{a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t}from"./chunk-QB4QI26F.js";import"./chunk-N5N2PMIG.js";export{a as Float16,o as PackedNormal,n as PackedQuaternion,l as PackedVector2,m as PackedVector3,p as createLayout,i as decodeOctahedralNormal,k as decodeQuaternionSmallestThree,h as encodeOctahedralNormal,j as encodeQuaternionSmallestThree,q as layoutStd140,r as layoutStd430,t as layoutWgslStorage,s as layoutWgslUniform,b as packHalf2x16,f as packSnorm4x8,d as packUnorm4x8,c as unpackHalf2x16,g as unpackSnorm4x8,e as unpackUnorm4x8};
+//# sourceMappingURL=packing.js.map

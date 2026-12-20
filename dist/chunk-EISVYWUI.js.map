@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../src/curve-continuity.ts"],
+  "sourcesContent": ["import Enum from \"@jyostudio/enum\";\n\n/**\n * \u5B9A\u4E49\u66F2\u7EBF\u4E0A\u76F8\u90BB\u5173\u952E\u70B9\u4E4B\u95F4\u7684\u8FDE\u7EED\u6027\u7C7B\u578B\u3002\n * @enum\n */\nconst CurveContinuity = Enum.define({\n    /**\n     * \u5728\u76F8\u90BB\u5173\u952E\u70B9\u4E4B\u95F4\u91C7\u7528\u5E73\u6ED1\u63D2\u503C\u3002\n     */\n    smooth: 0,\n\n    /**\n     * \u4E0D\u5728\u76F8\u90BB\u5173\u952E\u70B9\u4E4B\u95F4\u63D2\u503C\uFF1B\u4F4D\u7F6E\u8FBE\u5230\u4E0B\u4E00\u4E2A\u5173\u952E\u70B9\u4E4B\u524D\u4FDD\u6301\u524D\u4E00\u4E2A\u5173\u952E\u70B9\u7684\u503C\u3002\n     */\n    step: 1\n});\n\n/** `CurveContinuity` \u679A\u4E3E\u5B9E\u4F8B\u7C7B\u578B\uFF0C\u8868\u793A\u5173\u952E\u70B9\u7EBF\u6BB5\u7684\u8FDE\u7EED\u6027\u3002 */\ntype CurveContinuity = InstanceType<typeof CurveContinuity>;\nexport default CurveContinuity;\n"],
+  "mappings": "AAAA,OAAOA,MAAU,kBAMjB,IAAMC,EAAkBD,EAAK,OAAO,CAIhC,OAAQ,EAKR,KAAM,CACV,CAAC,EAIME,EAAQD",
+  "names": ["Enum", "CurveContinuity", "curve_continuity_default"]
+}

@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../src/core.ts"],
+  "sourcesContent": ["export { default as List } from '@jyostudio/list';\nexport { MathHelper, type DampingState } from './math-helper.js';\nexport { Range } from './range.js';\nexport { Tolerance, Predicates } from './precision.js';\nexport type { OrientationSign } from './precision.js';\nexport type { WithResult } from './internal/overload.js';\nexport { Random, type RandomAlgorithm, type RandomState, type RandomSeed } from './random.js';\n"],
+  "mappings": "AAAA,OAAoB,WAAXA,MAAuB",
+  "names": ["default"]
+}

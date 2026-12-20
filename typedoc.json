@@ -1,0 +1,13 @@
+{
+    "plugin": [
+        "typedoc-github-theme"
+    ],
+    "entryPoints": [
+        "./src/index.ts"
+    ],
+    "out": "./docs",
+    "lang": "zh",
+    "excludeProtected": true,
+    "hideGenerator": true,
+    "disableSources": true
+}

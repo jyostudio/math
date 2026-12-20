@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../src/plane-intersection-type.ts"],
+  "sourcesContent": ["import Enum from \"@jyostudio/enum\";\n\n/**\n * \u63CF\u8FF0\u5E73\u9762\u4E0E\u8FB9\u754C\u4F53\u4E4B\u95F4\u7684\u76F8\u5BF9\u4F4D\u7F6E\u6216\u76F8\u4EA4\u5173\u7CFB\u3002\n * @enum\n */\nconst PlaneIntersectionType = Enum.define({\n    /**\n     * \u65E0\u4EA4\u96C6\uFF0C\u8FB9\u754C\u4F53\u4F4D\u4E8E\u5E73\u9762\u7684\u6B63\u534A\u7A7A\u95F4\u3002\n     */\n    front: 0,\n\n    /**\n     * \u65E0\u4EA4\u96C6\uFF0C\u8FB9\u754C\u4F53\u4F4D\u4E8E\u5E73\u9762\u7684\u8D1F\u534A\u7A7A\u95F4\u3002\n     */\n    back: 1,\n\n    /**\n     * \u8FB9\u754C\u4F53\u4E0E\u5E73\u9762\u76F8\u4EA4\u3002\n     */\n    intersecting: 2\n});\n\n/** `PlaneIntersectionType` \u679A\u4E3E\u5B9E\u4F8B\u7C7B\u578B\uFF0C\u8868\u793A\u5E73\u9762\u4E0E\u8FB9\u754C\u4F53\u7684\u76F8\u4EA4\u5173\u7CFB\u3002 */\ntype PlaneIntersectionType = InstanceType<typeof PlaneIntersectionType>;\nexport default PlaneIntersectionType;\n"],
+  "mappings": "AAAA,OAAOA,MAAU,kBAMjB,IAAMC,EAAwBD,EAAK,OAAO,CAItC,MAAO,EAKP,KAAM,EAKN,aAAc,CAClB,CAAC,EAIME,EAAQD",
+  "names": ["Enum", "PlaneIntersectionType", "plane_intersection_type_default"]
+}

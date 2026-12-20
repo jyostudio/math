@@ -1,0 +1,11 @@
+export { default as CubicBezier } from './cubic-bezier.js';
+export { default as Curve } from './curve.js';
+export { default as CurveContinuity } from './curve-continuity.js';
+export { default as CurveKey } from './curve-key.js';
+export { default as CurveKeyCollection } from './curve-key-collection.js';
+export { default as CurveLoopType } from './curve-loop-type.js';
+export { default as CurveTangent } from './curve-tangent.js';
+export * from './splines.js';
+export * from './skeleton.js';
+export * from './compute/skinning.js';
+export * from './compute/pose.js';

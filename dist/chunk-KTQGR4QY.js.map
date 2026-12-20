@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../src/containment-type.ts"],
+  "sourcesContent": ["import Enum from \"@jyostudio/enum\";\n\n/**\n * \u63CF\u8FF0\u4E00\u4E2A\u8FB9\u754C\u4F53\u4E0E\u53E6\u4E00\u4E2A\u8FB9\u754C\u4F53\u7684\u5305\u542B\u6216\u76F8\u4EA4\u5173\u7CFB\u3002\n * @enum\n */\nconst ContainmentType = Enum.define({\n    /**\n     * \u8FB9\u754C\u4F53\u4E92\u4E0D\u91CD\u53E0\u3002\n     */\n    disjoint: 0,\n\n    /**\n     * \u4E00\u4E2A\u8FB9\u754C\u4F53\u5B8C\u5168\u5305\u542B\u53E6\u4E00\u4E2A\u8FB9\u754C\u4F53\u3002\n     */\n    contains: 1,\n\n    /**\n     * \u8FB9\u754C\u4F53\u90E8\u5206\u91CD\u53E0\u3002\n     */\n    intersects: 2\n});\n\n/** `ContainmentType` \u679A\u4E3E\u5B9E\u4F8B\u7C7B\u578B\uFF0C\u8868\u793A\u8FB9\u754C\u4F53\u7684\u5305\u542B\u6216\u76F8\u4EA4\u5173\u7CFB\u3002 */\ntype ContainmentType = InstanceType<typeof ContainmentType>;\nexport default ContainmentType;\n"],
+  "mappings": "AAAA,OAAOA,MAAU,kBAMjB,IAAMC,EAAkBD,EAAK,OAAO,CAIhC,SAAU,EAKV,SAAU,EAKV,WAAY,CAChB,CAAC,EAIME,EAAQD",
+  "names": ["Enum", "ContainmentType", "containment_type_default"]
+}

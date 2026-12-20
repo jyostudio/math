@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["overload-link:jyostudio-overload:bindings"],
+  "sourcesContent": ["export const slots = new WeakMap();"],
+  "mappings": "AAAO,IAAMA,EAAQ,IAAI",
+  "names": ["slots"]
+}
