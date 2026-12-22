@@ -375,6 +375,22 @@ interface NoiseOperations {
      */
     fbm(input: GPUBuffer, output: GPUBuffer, count: number, options?: NoisePointOptions): void;
     /**
+     * 分形山脊点列采样，默认二维；由基于 Perlin 的分形内核实现。
+     * @param input 输入坐标存储缓冲，每点 `dimension` 个 f32。
+     * @param output 输出标量存储缓冲，每点 1 个 f32，不得与 `input` 相同。
+     * @param count 采样点数量。
+     * @param options 可选点列选项：`dimension`（2 或 3，默认 2）、`octaves`、`lacunarity`、`gain`、`seed`。
+     */
+    ridged(input: GPUBuffer, output: GPUBuffer, count: number, options?: NoisePointOptions): void;
+    /**
+     * 分形湍流点列采样，默认二维；由基于 Perlin 的分形内核实现。
+     * @param input 输入坐标存储缓冲，每点 `dimension` 个 f32。
+     * @param output 输出标量存储缓冲，每点 1 个 f32，不得与 `input` 相同。
+     * @param count 采样点数量。
+     * @param options 可选点列选项：`dimension`（2 或 3，默认 2）、`octaves`、`lacunarity`、`gain`、`seed`。
+     */
+    turbulence(input: GPUBuffer, output: GPUBuffer, count: number, options?: NoisePointOptions): void;
+    /**
      * 直接将噪声写入二维 `r32float` 存储纹理第零 mip。
      * @param out 目标二维 `r32float` 存储纹理，须具有 `STORAGE_BINDING` 用途、`sampleCount` 为 1 且深度为 1。
      * @param options 可选网格选项，默认模式 `perlin`；可含 `mode`、`scale`（默认 1/64）、`offsetX/Y/Z` 与分形参数。

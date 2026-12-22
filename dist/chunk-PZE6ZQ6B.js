@@ -1,0 +1,2 @@
+function o(e){if(e==null)throw new TypeError("\u53C2\u4E0E\u51E0\u4F55\u8BA1\u7B97\u7684\u5217\u8868\u5143\u7D20\u4E0D\u80FD\u4E3A\u7A7A\u3002");return e}function p(e,u,l,f,r,t,T=!1){if(!Number.isSafeInteger(r)||r<0||!Number.isSafeInteger(u)||u<0||!Number.isSafeInteger(f)||f<0||u+r>e.length||f+r>l.length)throw new RangeError("\u65E0\u6548\u7684\u8F6C\u6362\u8303\u56F4\u3002");let g=e.get,v=l.get,w=l.set,a=e===l&&f>u&&f<u+r;for(let m=0;m<r;m++){let n=a?r-1-m:m,b=f+n,i=o(g(u+n));w(b,t(i,T?v(b):void 0))}}export{o as a,p as b};
+//# sourceMappingURL=chunk-PZE6ZQ6B.js.map

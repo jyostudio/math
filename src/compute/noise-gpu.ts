@@ -208,6 +208,26 @@ export function createNoiseGPU(rec: GPURecorder) {
             sample(input, output, count, options.dimension ?? 2, { ...options, mode: 'fbm' });
         },
         /**
+         * 分形山脊点列采样，默认二维；由基于 Perlin 的分形内核实现。
+         * @param input 输入坐标存储缓冲区，内容为紧密排列的 f32 点坐标。
+         * @param output 输出结果存储缓冲区，容量至少 count 个 f32，须与 input 为不同缓冲区。
+         * @param count 采样点数量。
+         * @param options 点列分形选项，包括 dimension 与 seed 等，默认 {}。
+         */
+        ridged(input: GPUBuffer, output: GPUBuffer, count: number, options: NoisePointOptions = {}) {
+            sample(input, output, count, options.dimension ?? 2, { ...options, mode: 'ridged' });
+        },
+        /**
+         * 分形湍流点列采样，默认二维；由基于 Perlin 的分形内核实现。
+         * @param input 输入坐标存储缓冲区，内容为紧密排列的 f32 点坐标。
+         * @param output 输出结果存储缓冲区，容量至少 count 个 f32，须与 input 为不同缓冲区。
+         * @param count 采样点数量。
+         * @param options 点列分形选项，包括 dimension 与 seed 等，默认 {}。
+         */
+        turbulence(input: GPUBuffer, output: GPUBuffer, count: number, options: NoisePointOptions = {}) {
+            sample(input, output, count, options.dimension ?? 2, { ...options, mode: 'turbulence' });
+        },
+        /**
          * 直接写 2D r32float 存储纹理第零 mip，默认 Perlin。
          * @param out 目标二维 r32float 存储纹理，尺寸决定写入范围。
          * @param options 网格采样选项，默认 mode 为 'perlin'。

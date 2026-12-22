@@ -3,7 +3,7 @@ import { type NumericBuffer } from '../buffers.js';
 import { type NumericArray, type PairOperation, type Precision, type View } from './batch-types.js';
 import type { Matrix } from '../matrix.js';
 import type { ComputeDevice } from '../compute/device.js';
-import { type ComputeOptions } from '../compute/runtime.js';
+import { type ComputeOptions, type OperationThresholds } from '../compute/runtime.js';
 /** 可用的计算后端名称。 */
 export type Backend = 'js' | 'simd' | 'webgpu';
 /** 共享计算上下文的初始化选项。 */
@@ -55,6 +55,12 @@ export declare class ComputeContext {
         reset(): void;
         getStats(): import("../backends.js").OperationStats[];
     };
+    /**
+     * 内置的各运算默认调度阈值只读快照；未列出的运算回退到全局阈值或内置兜底值。
+     * 没有 WebGPU 内核的运算（如 `spline`）不会声明 `webgpu` 阈值。
+     * @returns 按运算或运算组索引的只读阈值表。
+     */
+    static get defaultThresholds(): Readonly<Record<string, Readonly<OperationThresholds>>>;
     /**
      * 读取当前上下文的自适应采样结果。
      * @returns 各运算的自适应耗时估计，每个值为毫秒/条。

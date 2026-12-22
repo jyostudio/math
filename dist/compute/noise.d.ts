@@ -42,6 +42,8 @@ export declare function noiseSize(w: number, h: number, d: number): number;
  * 批量噪声：点列为紧密 xy、xyz 或 xyzw，网格按 x、y、z 由快到慢连续排列，不做颜色映射。
  * 输出为连续 Float32Array；传入 out 时长度须恰好匹配。Async 在可用时使用 GPU f32，
  * 舍入可能与 CPU 双精度中间值略有不同；跨设备需逐位复现时请用同步方法。
+ * WebGPU 噪声仅支持基于 Perlin 的模式（perlin、fbm、ridged、turbulence）；单纯形、Worley 与矢量噪声的
+ * Async 方法没有 GPU 内核，走分块让出事件循环的 CPU 异步路径。
  */
 export declare class NoiseBatch {
     /**
@@ -83,7 +85,7 @@ export declare class NoiseBatch {
      * @param seed 有限噪声种子，默认 0。
      * @returns 每个采样点对应的四维单纯形噪声值数组。
      */
-    static simplex4(points: ArrayLike<number>, target?: Float32Array, seed?: number): Float32Array<ArrayBufferLike>;
+    static simplex4(points: ArrayLike<number>, target?: Float32Array, seed?: number): Float32Array;
     /**
      * 二维最近特征点距离。
      * @param points 紧密排列的 xy 点坐标，长度须为偶数。
@@ -138,7 +140,7 @@ export declare class NoiseBatch {
         strength?: number;
         /** 基础种子，默认 0。 */
         seed?: number;
-    }): Float32Array<ArrayBufferLike>;
+    }): Float32Array;
     /**
      * 批量旋度；三维点列须显式传 dimension: 3。
      * @param points 紧密排列的二维 xy 或三维 xyz 点坐标。
@@ -151,7 +153,7 @@ export declare class NoiseBatch {
         dimension?: Dimension;
         /** 基础种子，默认 0。 */
         seed?: number;
-    }): Float32Array<ArrayBufferLike>;
+    }): Float32Array;
     /**
      * 异步二维 Perlin 点列采样并回读。
      * @param points 紧密排列的 xy 点坐标，长度须为偶数。
@@ -176,6 +178,90 @@ export declare class NoiseBatch {
      * @returns 解析为结果数组的 Promise；GPU 路径可用时使用 GPU 计算，否则回退 CPU。
      */
     static fbmAsync(points: ArrayLike<number>, out?: Float32Array, options?: NoisePointOptions): Promise<Float32Array<ArrayBufferLike>>;
+    /**
+     * 异步二维单纯形点列采样；GPU 没有单纯形内核，走分块 CPU 异步路径。
+     * @param points 紧密排列的 xy 点坐标，长度须为偶数。
+     * @param out 可选输出数组，长度须为 points.length / 2；可与输入共享内存。
+     * @param seed 噪声种子，默认 0。
+     * @returns 解析为结果数组的 Promise；结果与同步 `simplex2` 一致。
+     */
+    static simplex2Async(points: ArrayLike<number>, out?: Float32Array, seed?: number): Promise<Float32Array<ArrayBufferLike>>;
+    /**
+     * 异步三维单纯形点列采样；GPU 没有单纯形内核，走分块 CPU 异步路径。
+     * @param points 紧密排列的 xyz 点坐标，长度须为 3 的倍数。
+     * @param out 可选输出数组，长度须为 points.length / 3；可与输入共享内存。
+     * @param seed 噪声种子，默认 0。
+     * @returns 解析为结果数组的 Promise；结果与同步 `simplex3` 一致。
+     */
+    static simplex3Async(points: ArrayLike<number>, out?: Float32Array, seed?: number): Promise<Float32Array<ArrayBufferLike>>;
+    /**
+     * 异步四维单纯形点列采样；GPU 没有单纯形内核，走分块 CPU 异步路径。
+     * @param points 紧密排列的 xyzw 点坐标，长度须为 4 的倍数。
+     * @param target 可选输出数组，长度须为 points.length / 4；可与输入共享内存。
+     * @param seed 有限噪声种子，默认 0。
+     * @returns 解析为结果数组的 Promise；结果与同步 `simplex4` 一致。
+     */
+    static simplex4Async(points: ArrayLike<number>, target?: Float32Array, seed?: number): Promise<Float32Array<ArrayBufferLike>>;
+    /**
+     * 异步二维最近特征点距离采样；GPU 没有 Worley 内核，走分块 CPU 异步路径。
+     * @param points 紧密排列的 xy 点坐标，长度须为偶数。
+     * @param out 可选输出数组，长度须为 points.length / 2；可与输入共享内存。
+     * @param seed 噪声种子，默认 0。
+     * @returns 解析为结果数组的 Promise；结果与同步 `worley2` 一致。
+     */
+    static worley2Async(points: ArrayLike<number>, out?: Float32Array, seed?: number): Promise<Float32Array<ArrayBufferLike>>;
+    /**
+     * 异步三维最近特征点距离采样；GPU 没有 Worley 内核，走分块 CPU 异步路径。
+     * @param points 紧密排列的 xyz 点坐标，长度须为 3 的倍数。
+     * @param out 可选输出数组，长度须为 points.length / 3；可与输入共享内存。
+     * @param seed 噪声种子，默认 0。
+     * @returns 解析为结果数组的 Promise；结果与同步 `worley3` 一致。
+     */
+    static worley3Async(points: ArrayLike<number>, out?: Float32Array, seed?: number): Promise<Float32Array<ArrayBufferLike>>;
+    /**
+     * 异步分形山脊点列采样；GPU 路径可用时使用 GPU（逐位一致性请用同步方法），否则回退分块 CPU 异步。
+     * @param points 紧密排列的点坐标，按推断维度解释为 xy 或 xyz。
+     * @param out 可选输出数组，长度须等于点数量；也参与三维维度推断。
+     * @param options 分形与维度选项，默认 {}。
+     * @returns 解析为结果数组的 Promise。
+     */
+    static ridgedAsync(points: ArrayLike<number>, out?: Float32Array, options?: NoisePointOptions): Promise<Float32Array<ArrayBufferLike>>;
+    /**
+     * 异步分形湍流点列采样；GPU 路径可用时使用 GPU（逐位一致性请用同步方法），否则回退分块 CPU 异步。
+     * @param points 紧密排列的点坐标，按推断维度解释为 xy 或 xyz。
+     * @param out 可选输出数组，长度须等于点数量；也参与三维维度推断。
+     * @param options 分形与维度选项，默认 {}。
+     * @returns 解析为结果数组的 Promise。
+     */
+    static turbulenceAsync(points: ArrayLike<number>, out?: Float32Array, options?: NoisePointOptions): Promise<Float32Array<ArrayBufferLike>>;
+    /**
+     * 异步批量坐标偏移；GPU 没有矢量噪声内核，走分块 CPU 异步路径，允许原地写入。
+     * @param points 紧密排列的二维 xy 或三维 xyz 点坐标。
+     * @param out 可选输出数组，长度须与 points 相同；允许与输入共享内存。
+     * @param options 维度、强度与种子选项，默认 {}。
+     * @returns 解析为偏移后坐标数组的 Promise，结果与同步 `domainWarp` 一致。
+     */
+    static domainWarpAsync(points: ArrayLike<number>, out?: Float32Array, options?: {
+        /** 点列维度，默认 2。 */
+        dimension?: Dimension;
+        /** 每轴位移强度倍率，默认 0.5。 */
+        strength?: number;
+        /** 基础种子，默认 0。 */
+        seed?: number;
+    }): Promise<Float32Array<ArrayBufferLike>>;
+    /**
+     * 异步批量旋度噪声；GPU 没有矢量噪声内核，走分块 CPU 异步路径，三维点列须显式传 dimension: 3。
+     * @param points 紧密排列的二维 xy 或三维 xyz 点坐标。
+     * @param out 可选输出数组，长度须与 points 相同；允许与输入共享内存。
+     * @param options 维度与种子选项，默认 {}。
+     * @returns 解析为旋度向量数组的 Promise，结果与同步 `curlNoise` 一致。
+     */
+    static curlNoiseAsync(points: ArrayLike<number>, out?: Float32Array, options?: {
+        /** 点列维度，默认 2；三维点列必须显式指定 3。 */
+        dimension?: Dimension;
+        /** 基础种子，默认 0。 */
+        seed?: number;
+    }): Promise<Float32Array<ArrayBufferLike>>;
     /**
      * 二维单通道纹理，默认 Perlin。
      * @param w 纹理宽度（正整数）。

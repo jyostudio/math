@@ -1,6 +1,6 @@
 {
   "name": "@jyostudio/math",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "description": "Game mathematics, geometry, collision queries, animation and accelerated batch operations for TypeScript and JavaScript",
   "source": "src/index.ts",
   "main": "dist/index.js",
@@ -38,14 +38,6 @@
     "./dist/browser.js": {
       "types": "./dist/index.d.ts",
       "import": "./dist/browser.js"
-    },
-    "./dist/*.js": {
-      "types": "./dist/*.d.ts",
-      "import": "./dist/*.js"
-    },
-    "./dist/*": {
-      "types": "./dist/*.d.ts",
-      "import": "./dist/*.js"
     },
     "./core": {
       "types": "./dist/core.d.ts",
@@ -116,7 +108,6 @@
     "./compute/device": null
   },
   "scripts": {
-    "publish": "npm publish --access public",
     "prepack": "npm run build",
     "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
     "build": "npm run clean && npm run build:simd && npm run build:types && npm run build:js",

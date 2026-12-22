@@ -81,8 +81,16 @@ const defaults: Record<string, OperationThresholds> = {
     spatial: { simd: 256, webgpu: 131072 },
     color: { simd: 256, webgpu: 131072 },
     packing: { simd: 256, webgpu: 131072 },
-    spline: { simd: 128, webgpu: 65536 }
+    // SplineBatch 只有 JS/SIMD 内核，不存在 WebGPU 路径，因此不配置 webgpu 阈值。
+    spline: { simd: 128 }
 };
+
+/**
+ * 内置的各运算默认调度阈值只读快照（按运算或运算组分组）。
+ * 未列出的运算回退到全局阈值或内置兜底值；修改返回值不会影响运行时配置。
+ */
+export const defaultThresholds: Readonly<Record<string, Readonly<OperationThresholds>>> = Object.freeze(
+    Object.fromEntries(Object.entries(defaults).map(([operation, thresholds]) => [operation, Object.freeze({ ...thresholds })])));
 
 /** 运行时使用的计算选项、后端模式和全局调度阈值。 */
 type Config = ComputeOptions & {
@@ -269,6 +277,21 @@ function record(operation: string, backend: ComputeBackend, elements: number, ms
  */
 export function measureJS<T>(operation: string, elements: number, fn: () => T): T {
     return measureCPU(operation, 'js', elements, fn);
+}
+
+/**
+ * 在 JS 后端上异步执行并计时一次运算；用于分块让出事件循环的 CPU 异步路径。
+ * @param operation 运算名称。
+ * @param elements 处理的记录数。
+ * @param fn 返回待等待结果的异步运算函数。
+ * @returns 解析为 `fn` 返回值的 Promise。
+ */
+export async function measureJSAsync<T>(operation: string, elements: number, fn: () => Promise<T>): Promise<T> {
+    if (!profiling && !tuning()) return fn();
+    const time = performance.now();
+    const value = await fn();
+    record(operation, 'js', elements, performance.now() - time);
+    return value;
 }
 
 /**

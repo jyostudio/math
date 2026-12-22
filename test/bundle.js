@@ -1586,7 +1586,7 @@ ${r}`);
       return false;
     }
   }
-  var stats, profiling, defaults, config, simd, gpu, epoch, timings;
+  var stats, profiling, defaults, defaultThresholds, config, simd, gpu, epoch, timings;
   var init_runtime = __esm({
     "src/compute/runtime.ts"() {
       "use strict";
@@ -1606,8 +1606,12 @@ ${r}`);
         spatial: { simd: 256, webgpu: 131072 },
         color: { simd: 256, webgpu: 131072 },
         packing: { simd: 256, webgpu: 131072 },
-        spline: { simd: 128, webgpu: 65536 }
+        // SplineBatch 只有 JS/SIMD 内核，不存在 WebGPU 路径，因此不配置 webgpu 阈值。
+        spline: { simd: 128 }
       };
+      defaultThresholds = Object.freeze(
+        Object.fromEntries(Object.entries(defaults).map(([operation, thresholds]) => [operation, Object.freeze({ ...thresholds })]))
+      );
       config = {};
       epoch = 0;
       timings = /* @__PURE__ */ new Map();
@@ -3789,7 +3793,7 @@ ${t}`);
   function __jyoGuard1(self, current, a0, a1, a2) {
     var _a7;
     const slot = slots.get(current);
-    const kernel = slot && slot[0] === "19:MathHelper.clamp" && (slot[2] && typeof a0 === "number" && typeof a1 === "number" && typeof a2 === "number" ? slot[2][0] : slot[1](0, arguments));
+    const kernel = slot && slot[0] === "32:MathHelper.clamp" && (slot[2] && typeof a0 === "number" && typeof a1 === "number" && typeof a2 === "number" ? slot[2][0] : slot[1](0, arguments));
     const stats2 = globalThis[_a7 = /* @__PURE__ */ Symbol.for("@jyostudio/overload:stats")] ?? (globalThis[_a7] = { hits: 0, misses: 0 });
     if (kernel) stats2.hits++;
     else stats2.misses++;
@@ -4261,7 +4265,7 @@ ${t}`);
       __publicField(_MathHelper, "barycentric", St(
         [Number, Number, Number, Number, Number],
         (value1, value2, value3, amount1, amount2) => value1 + (value2 - value1) * amount1 + (value3 - value1) * amount2
-      ).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:MathHelper.barycentric", read, fast])));
+      ).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["32:MathHelper.barycentric", read, fast])));
       /**
        * 用指定的位置执行 Catmull-Rom 插值。
        * @param value1 插值中的第一个位置。
@@ -4275,7 +4279,7 @@ ${t}`);
         const amountSquared = amount * amount;
         const amountCubed = amountSquared * amount;
         return 0.5 * (2 * value2 + (value3 - value1) * amount + (2 * value1 - 5 * value2 + 4 * value3 - value4) * amountSquared + (3 * value2 - value1 - 3 * value3 + value4) * amountCubed);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:MathHelper.catmullRom", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["32:MathHelper.catmullRom", read, fast])));
       /**
        * 将值限制在指定范围内。
        * @param value 要限制的值。
@@ -4283,14 +4287,14 @@ ${t}`);
        * @param max 最大值。如果 value 大于 max，将返回 max。
        * @returns 限制后的值。
        */
-      __publicField(_MathHelper, "clamp", St([Number, Number, Number], (value, min, max) => Math.min(Math.max(value, min), max)).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:MathHelper.clamp", read, fast])));
+      __publicField(_MathHelper, "clamp", St([Number, Number, Number], (value, min, max) => Math.min(Math.max(value, min), max)).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["32:MathHelper.clamp", read, fast])));
       /**
        * 计算两个值之差的绝对值。
        * @param value1 源值。
        * @param value2 源值。
        * @returns 两个值之差的绝对值。
        */
-      __publicField(_MathHelper, "distance", St([Number, Number], (value1, value2) => Math.abs(value1 - value2)).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:MathHelper.distance", read, fast])));
+      __publicField(_MathHelper, "distance", St([Number, Number], (value1, value2) => Math.abs(value1 - value2)).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["32:MathHelper.distance", read, fast])));
       /**
        * 执行 Hermite 样条插值。
        * @param value1 源位置。
@@ -4304,7 +4308,7 @@ ${t}`);
         const sCubed = amount * amount * amount;
         const sSquared = amount * amount;
         return amount === 0 ? value1 : amount === 1 ? value2 : (2 * value1 - 2 * value2 + tangent2 + tangent1) * sCubed + (3 * value2 - 3 * value1 - 2 * tangent1 - tangent2) * sSquared + tangent1 * amount + value1;
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:MathHelper.hermite", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["32:MathHelper.hermite", read, fast])));
       /**
        * 在两个值之间执行线性插值。
        * @param value1 源值。
@@ -4312,21 +4316,21 @@ ${t}`);
        * @param amount 指示 value2 权重的 0 到 1 之间的值。
        * @returns 插值结果。
        */
-      __publicField(_MathHelper, "lerp", St([Number, Number, Number], (value1, value2, amount) => value1 + (value2 - value1) * amount).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:MathHelper.lerp", read, fast])));
+      __publicField(_MathHelper, "lerp", St([Number, Number, Number], (value1, value2, amount) => value1 + (value2 - value1) * amount).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["32:MathHelper.lerp", read, fast])));
       /**
        * 返回两个值中的较大值。
        * @param value1 源值。
        * @param value2 源值。
        * @returns 两个值中的较大值。
        */
-      __publicField(_MathHelper, "max", St([Number, Number], (value1, value2) => Math.max(value1, value2)).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:MathHelper.max", read, fast])));
+      __publicField(_MathHelper, "max", St([Number, Number], (value1, value2) => Math.max(value1, value2)).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["32:MathHelper.max", read, fast])));
       /**
        * 返回两个值中的较小值。
        * @param value1 源值。
        * @param value2 源值。
        * @returns 两个值中的较小值。
        */
-      __publicField(_MathHelper, "min", St([Number, Number], (value1, value2) => Math.min(value1, value2)).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:MathHelper.min", read, fast])));
+      __publicField(_MathHelper, "min", St([Number, Number], (value1, value2) => Math.min(value1, value2)).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["32:MathHelper.min", read, fast])));
       /**
        * 使用三次方程计算两个值之间的插值。
        * @param value1 源值。
@@ -4334,19 +4338,19 @@ ${t}`);
        * @param amount 权重值。
        * @returns 插值结果。
        */
-      __publicField(_MathHelper, "smoothStep", St([Number, Number, Number], (value1, value2, amount) => _MathHelper.hermite(value1, 0, value2, 0, __jyoGuard1(_MathHelper, _MathHelper.clamp, amount, 0, 1))).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:MathHelper.smoothStep", read, fast])));
+      __publicField(_MathHelper, "smoothStep", St([Number, Number, Number], (value1, value2, amount) => _MathHelper.hermite(value1, 0, value2, 0, __jyoGuard1(_MathHelper, _MathHelper.clamp, amount, 0, 1))).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["32:MathHelper.smoothStep", read, fast])));
       /**
        * 将弧度转换为角度。
        * @param radians 以弧度表示的角。
        * @returns 角度。
        */
-      __publicField(_MathHelper, "toDegrees", St([Number], (radians) => radians * 57.29577793714917).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:MathHelper.toDegrees", read, fast])));
+      __publicField(_MathHelper, "toDegrees", St([Number], (radians) => radians * 57.29577793714917).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["32:MathHelper.toDegrees", read, fast])));
       /**
        * 将角度转换为弧度。
        * @param degrees 以角度表示的角。
        * @returns 弧度。
        */
-      __publicField(_MathHelper, "toRadians", St([Number], (degrees) => degrees * 0.017453293).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:MathHelper.toRadians", read, fast])));
+      __publicField(_MathHelper, "toRadians", St([Number], (degrees) => degrees * 0.017453293).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["32:MathHelper.toRadians", read, fast])));
       /**
        * 将一个给定角度减小到介于 π 和 -π 的值。
        * @param angle 要减少的角度，以弧度计。
@@ -4359,13 +4363,13 @@ ${t}`);
         if (angle <= -pi) return angle + twoPi;
         if (angle > pi) return angle - twoPi;
         return angle;
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:MathHelper.wrapAngle", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["32:MathHelper.wrapAngle", read, fast])));
       /**
        * 判断一个数值是否为 2 的次方。
        * @param value 要判断的数值。
        * @returns 是否为 2 的次方。
        */
-      __publicField(_MathHelper, "isPowerOfTwo", St([Number], (value) => Number.isSafeInteger(value) && value > 0 && 2 ** _MathHelper.log2Floor(value) === value).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:MathHelper.isPowerOfTwo", read, fast])));
+      __publicField(_MathHelper, "isPowerOfTwo", St([Number], (value) => Number.isSafeInteger(value) && value > 0 && 2 ** _MathHelper.log2Floor(value) === value).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["32:MathHelper.isPowerOfTwo", read, fast])));
       /**
        * 计算给定数字的最接近的（为了安全向下取整）多重采样抗锯齿（MSAA）功率值。
        * @param value 指定的值。
@@ -4373,7 +4377,7 @@ ${t}`);
        */
       __publicField(_MathHelper, "floorPowerOfTwo", St([Number], function(value) {
         return value <= 1 ? 0 : _MathHelper.previousPowerOfTwo(Math.floor(value));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:MathHelper.floorPowerOfTwo", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["32:MathHelper.floorPowerOfTwo", read, fast])));
       MathHelper = _MathHelper;
       math_helper_default = MathHelper;
     }
@@ -5723,7 +5727,7 @@ ${n}`);
   function __jyoGuard12(self, current, a0, a1) {
     var _a7;
     const slot = slots.get(current);
-    const kernel = slot && slot[0] === "22:Quaternion.normalize" && slot[1](1, arguments);
+    const kernel = slot && slot[0] === "19:Quaternion.normalize" && slot[1](1, arguments);
     const stats2 = globalThis[_a7 = /* @__PURE__ */ Symbol.for("@jyostudio/overload:stats")] ?? (globalThis[_a7] = { hits: 0, misses: 0 });
     if (kernel) stats2.hits++;
     else stats2.misses++;
@@ -6540,7 +6544,7 @@ ${n}`);
         __privateSet(result, _y, __privateGet(quaternion1, _y) + __privateGet(quaternion2, _y));
         __privateSet(result, _z, __privateGet(quaternion1, _z) + __privateGet(quaternion2, _z));
         __privateSet(result, _w, __privateGet(quaternion1, _w) + __privateGet(quaternion2, _w));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["22:Quaternion.add", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:Quaternion.add", read, fast])));
       /**
        * 连接两个 Quaternion；结果中先后呈现了 value1 旋转和 value2 旋转。
        * 重载形式包括 (value1, value2) 与带输出参数 result 的三参数形式。
@@ -6565,7 +6569,7 @@ ${n}`);
         __privateSet(result, _y, y2 * w1 + y1 * w22 + (z22 * x1 - x2 * z1));
         __privateSet(result, _z, z22 * w1 + z1 * w22 + (x2 * y1 - y2 * x1));
         __privateSet(result, _w, w22 * w1 - (x2 * x1 + y2 * y1 + z22 * z1));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["22:Quaternion.concatenate", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:Quaternion.concatenate", read, fast])));
       /**
        * 返回指定 Quaternion 的共轭。
        * 重载形式包括 (value) 与带输出参数 result 的双参数形式。
@@ -6580,7 +6584,7 @@ ${n}`);
         __privateSet(result, _y, -__privateGet(value, _y));
         __privateSet(result, _z, -__privateGet(value, _z));
         __privateSet(result, _w, __privateGet(value, _w));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["22:Quaternion.conjugate", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:Quaternion.conjugate", read, fast])));
       /**
        * 用指定的偏转、俯仰和侧滚角度新建 Quaternion。
        * 重载形式包括 (yaw, pitch, roll) 与带输出参数 result 的四参数形式。
@@ -6620,7 +6624,7 @@ ${n}`);
         __privateSet(result, _y, sinYaw * cosPitch * cosRoll - cosYaw * sinPitch * sinRoll);
         __privateSet(result, _z, cosYaw * cosPitch * sinRoll - sinYaw * sinPitch * cosRoll);
         __privateSet(result, _w, cosYaw * cosPitch * cosRoll + sinYaw * sinPitch * sinRoll);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["22:Quaternion.createFromYawPitchRoll", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:Quaternion.createFromYawPitchRoll", read, fast])));
       /**
        * 用一个 Quaternion 除以另一个 Quaternion。
        * 重载形式包括 (quaternion1, quaternion2) 与带输出参数 result 的三参数形式。
@@ -6665,7 +6669,7 @@ ${n}`);
         __privateSet(result, _y, q1y * inverseQ2w + inverseQ2y * q1w + crossProductZx);
         __privateSet(result, _z, q1z * inverseQ2w + inverseQ2z * q1w + crossProductXy);
         __privateSet(result, _w, q1w * inverseQ2w - dotProduct);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["22:Quaternion.divide", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:Quaternion.divide", read, fast])));
       /**
        * 计算两个四元数的点积。
        * @param quaternion1 参与点积运算的第一个四元数。
@@ -6676,7 +6680,7 @@ ${n}`);
         const x1 = __privateGet(quaternion1, _x), y1 = __privateGet(quaternion1, _y), z1 = __privateGet(quaternion1, _z), w1 = __privateGet(quaternion1, _w);
         const x2 = __privateGet(quaternion2, _x), y2 = __privateGet(quaternion2, _y), z22 = __privateGet(quaternion2, _z), w22 = __privateGet(quaternion2, _w);
         return x1 * x2 + y1 * y2 + z1 * z22 + w1 * w22;
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["22:Quaternion.dot", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:Quaternion.dot", read, fast])));
       /**
        * 返回 Quaternion 的逆四元数。
        * 重载形式包括 (quaternion) 与带输出参数 result 的双参数形式。
@@ -6702,7 +6706,7 @@ ${n}`);
         __privateSet(result, _y, -y * num);
         __privateSet(result, _z, -z5 * num);
         __privateSet(result, _w, w4 * num);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["22:Quaternion.inverse", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:Quaternion.inverse", read, fast])));
       /**
        * 在两个四元数之间执行线性插值。
        * 重载形式包括 (quaternion1, quaternion2, amount) 与带输出参数 result 的四参数形式。
@@ -6735,7 +6739,7 @@ ${n}`);
         __privateSet(result, _z, weight * z1 + signedAmount * z22);
         __privateSet(result, _w, weight * w1 + signedAmount * w22);
         _Quaternion.normalize(result, result);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["22:Quaternion.lerp", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:Quaternion.lerp", read, fast])));
       /**
        * 将四元数与标量或另一个四元数相乘。
        * 重载形式包括 (quaternion1, scaleFactor)、(quaternion1, quaternion2) 及其带输出参数 result 的变体。
@@ -6781,7 +6785,7 @@ ${n}`);
         __privateSet(result, _y, y1 * w22 + y2 * w1 + zx);
         __privateSet(result, _z, z1 * w22 + z22 * w1 + xy);
         __privateSet(result, _w, w1 * w22 - xyz);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["22:Quaternion.multiply", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:Quaternion.multiply", read, fast])));
       /**
        * 对四元数每个组件的符号取反。
        * 重载形式包括 (quaternion) 与带输出参数 result 的双参数形式。
@@ -6796,7 +6800,7 @@ ${n}`);
         __privateSet(result, _y, -__privateGet(quaternion, _y));
         __privateSet(result, _z, -__privateGet(quaternion, _z));
         __privateSet(result, _w, -__privateGet(quaternion, _w));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["22:Quaternion.negate", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:Quaternion.negate", read, fast])));
       /**
        * 以四元数的长度除四元数的每个组件。
        * 重载形式包括 (quaternion) 与带输出参数 result 的双参数形式。
@@ -6818,7 +6822,7 @@ ${n}`);
         __privateSet(result, _y, __privateGet(quaternion, _y) * factor);
         __privateSet(result, _z, __privateGet(quaternion, _z) * factor);
         __privateSet(result, _w, __privateGet(quaternion, _w) * factor);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["22:Quaternion.normalize", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:Quaternion.normalize", read, fast])));
       /**
        * 使用球面线性插值计算两个四元数之间的插值。
        * 重载形式包括 (quaternion1, quaternion2, amount) 与带输出参数 result 的四参数形式。
@@ -6872,7 +6876,7 @@ ${n}`);
         __privateSet(result, _y, scale1 * y1 + scale0 * y2);
         __privateSet(result, _z, scale1 * z1 + scale0 * z22);
         __privateSet(result, _w, scale1 * w1 + scale0 * w22);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["22:Quaternion.slerp", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:Quaternion.slerp", read, fast])));
       /**
        * 将一个四元数减去另一个四元数。
        * 重载形式包括 (quaternion1, quaternion2) 与带输出参数 result 的三参数形式。
@@ -6893,7 +6897,7 @@ ${n}`);
         __privateSet(result, _y, __privateGet(quaternion1, _y) - __privateGet(quaternion2, _y));
         __privateSet(result, _z, __privateGet(quaternion1, _z) - __privateGet(quaternion2, _z));
         __privateSet(result, _w, __privateGet(quaternion1, _w) - __privateGet(quaternion2, _w));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["22:Quaternion.subtract", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["19:Quaternion.subtract", read, fast])));
       Quaternion = _Quaternion;
       quaternion_default = Quaternion;
     }
@@ -8171,7 +8175,7 @@ ${n}`);
         __privateSet(result, _x2, __privateGet(value1, _x2) + __privateGet(value2, _x2));
         __privateSet(result, _y2, __privateGet(value1, _y2) + __privateGet(value2, _y2));
         __privateSet(result, _z2, __privateGet(value1, _z2) + __privateGet(value2, _z2));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.add", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.add", read, fast])));
       /**
        * 按重心坐标计算 3D 三角形内指定点的直角坐标。
        * 省略 `result` 时返回新建矢量；提供 `result` 时将结果写入该实例并返回 void。
@@ -8193,7 +8197,7 @@ ${n}`);
         __privateSet(result, _x2, MathHelper.barycentric(__privateGet(value1, _x2), __privateGet(value2, _x2), __privateGet(value3, _x2), amount1, amount2));
         __privateSet(result, _y2, MathHelper.barycentric(__privateGet(value1, _y2), __privateGet(value2, _y2), __privateGet(value3, _y2), amount1, amount2));
         __privateSet(result, _z2, MathHelper.barycentric(__privateGet(value1, _z2), __privateGet(value2, _z2), __privateGet(value3, _z2), amount1, amount2));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.barycentric", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.barycentric", read, fast])));
       /**
        * 用指定的四个位置执行 Catmull-Rom 插值。
        * 省略 `result` 时返回新建矢量；提供 `result` 时将结果写入该实例并返回 void。
@@ -8215,7 +8219,7 @@ ${n}`);
         __privateSet(result, _x2, MathHelper.catmullRom(__privateGet(value1, _x2), __privateGet(value2, _x2), __privateGet(value3, _x2), __privateGet(value4, _x2), amount));
         __privateSet(result, _y2, MathHelper.catmullRom(__privateGet(value1, _y2), __privateGet(value2, _y2), __privateGet(value3, _y2), __privateGet(value4, _y2), amount));
         __privateSet(result, _z2, MathHelper.catmullRom(__privateGet(value1, _z2), __privateGet(value2, _z2), __privateGet(value3, _z2), __privateGet(value4, _z2), amount));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.catmullRom", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.catmullRom", read, fast])));
       /**
        * 将各分量分别限制在 `min` 与 `max` 对应分量之间。
        * 省略 `result` 时返回新建矢量；提供 `result` 时将结果写入该实例并返回 void。
@@ -8235,7 +8239,7 @@ ${n}`);
         __privateSet(result, _x2, MathHelper.clamp(__privateGet(value1, _x2), __privateGet(min, _x2), __privateGet(max, _x2)));
         __privateSet(result, _y2, MathHelper.clamp(__privateGet(value1, _y2), __privateGet(min, _y2), __privateGet(max, _y2)));
         __privateSet(result, _z2, MathHelper.clamp(__privateGet(value1, _z2), __privateGet(min, _z2), __privateGet(max, _z2)));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.clamp", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.clamp", read, fast])));
       /**
        * 按右手定则计算两个矢量的叉积。
        * 省略 `result` 时返回新建矢量；提供 `result` 时将结果写入该实例并返回 void。
@@ -8257,7 +8261,7 @@ ${n}`);
         __privateSet(result, _x2, y1 * z22 - y2 * z1);
         __privateSet(result, _y2, -(x1 * z22 - x2 * z1));
         __privateSet(result, _z2, x1 * y2 - x2 * y1);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.cross", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.cross", read, fast])));
       /**
        * 计算两个矢量之间的欧几里得距离。
        * @param value1 第一个源矢量。
@@ -8268,7 +8272,7 @@ ${n}`);
         const x1 = __privateGet(value1, _x2), y1 = __privateGet(value1, _y2), z1 = __privateGet(value1, _z2);
         const x2 = __privateGet(value2, _x2), y2 = __privateGet(value2, _y2), z22 = __privateGet(value2, _z2);
         return Math.sqrt((x1 - x2) ** 2 + (y1 - y2) ** 2 + (z1 - z22) ** 2);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.distance", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.distance", read, fast])));
       /**
        * 计算两个矢量之间欧几里得距离的平方。
        * @param value1 第一个源矢量。
@@ -8279,7 +8283,7 @@ ${n}`);
         const x1 = __privateGet(value1, _x2), y1 = __privateGet(value1, _y2), z1 = __privateGet(value1, _z2);
         const x2 = __privateGet(value2, _x2), y2 = __privateGet(value2, _y2), z22 = __privateGet(value2, _z2);
         return (x1 - x2) ** 2 + (y1 - y2) ** 2 + (z1 - z22) ** 2;
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.distanceSquared", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.distanceSquared", read, fast])));
       /**
        * 将矢量逐分量除以标量，或逐分量除以另一个矢量。
        * 省略 `result` 时返回新建矢量；提供 `result` 时将结果写入该实例并返回 void。
@@ -8310,7 +8314,7 @@ ${n}`);
         __privateSet(result, _x2, __privateGet(value1, _x2) / __privateGet(value2, _x2));
         __privateSet(result, _y2, __privateGet(value1, _y2) / __privateGet(value2, _y2));
         __privateSet(result, _z2, __privateGet(value1, _z2) / __privateGet(value2, _z2));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.divide", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.divide", read, fast])));
       /**
        * 计算两个矢量的点积。若两个矢量均为单位矢量，点积为 -1 到 1 之间的浮点数，可用来判断两者正交、平行还是成锐角或钝角。
        * @param vector1 第一个源矢量。
@@ -8321,7 +8325,7 @@ ${n}`);
         const x1 = __privateGet(vector1, _x2), y1 = __privateGet(vector1, _y2), z1 = __privateGet(vector1, _z2);
         const x2 = __privateGet(vector2, _x2), y2 = __privateGet(vector2, _y2), z22 = __privateGet(vector2, _z2);
         return x1 * x2 + y1 * y2 + z1 * z22;
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.dot", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.dot", read, fast])));
       /**
        * 使用四个控制位置与切线执行 Hermite 样条插值。
        * 省略 `result` 时返回新建矢量；提供 `result` 时将结果写入该实例并返回 void。
@@ -8343,7 +8347,7 @@ ${n}`);
         __privateSet(result, _x2, MathHelper.hermite(__privateGet(value1, _x2), __privateGet(tangent1, _x2), __privateGet(value2, _x2), __privateGet(tangent2, _x2), amount));
         __privateSet(result, _y2, MathHelper.hermite(__privateGet(value1, _y2), __privateGet(tangent1, _y2), __privateGet(value2, _y2), __privateGet(tangent2, _y2), amount));
         __privateSet(result, _z2, MathHelper.hermite(__privateGet(value1, _z2), __privateGet(tangent1, _z2), __privateGet(value2, _z2), __privateGet(tangent2, _z2), amount));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.hermite", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.hermite", read, fast])));
       /**
        * 在两个矢量之间执行线性插值。
        * 省略 `result` 时返回新建矢量；提供 `result` 时将结果写入该实例并返回 void。
@@ -8363,7 +8367,7 @@ ${n}`);
         __privateSet(result, _x2, MathHelper.lerp(__privateGet(value1, _x2), __privateGet(value2, _x2), amount));
         __privateSet(result, _y2, MathHelper.lerp(__privateGet(value1, _y2), __privateGet(value2, _y2), amount));
         __privateSet(result, _z2, MathHelper.lerp(__privateGet(value1, _z2), __privateGet(value2, _z2), amount));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.lerp", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.lerp", read, fast])));
       /**
        * 逐分量取两个矢量的较大值组成新矢量。
        * 省略 `result` 时返回新建矢量；提供 `result` 时将结果写入该实例并返回 void。
@@ -8382,7 +8386,7 @@ ${n}`);
         __privateSet(result, _x2, Math.max(__privateGet(value1, _x2), __privateGet(value2, _x2)));
         __privateSet(result, _y2, Math.max(__privateGet(value1, _y2), __privateGet(value2, _y2)));
         __privateSet(result, _z2, Math.max(__privateGet(value1, _z2), __privateGet(value2, _z2)));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.max", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.max", read, fast])));
       /**
        * 逐分量取两个矢量的较小值组成新矢量。
        * 省略 `result` 时返回新建矢量；提供 `result` 时将结果写入该实例并返回 void。
@@ -8401,7 +8405,7 @@ ${n}`);
         __privateSet(result, _x2, Math.min(__privateGet(value1, _x2), __privateGet(value2, _x2)));
         __privateSet(result, _y2, Math.min(__privateGet(value1, _y2), __privateGet(value2, _y2)));
         __privateSet(result, _z2, Math.min(__privateGet(value1, _z2), __privateGet(value2, _z2)));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.min", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.min", read, fast])));
       /**
        * 将矢量逐分量乘以标量，或逐分量乘以另一个矢量。
        * 省略 `result` 时返回新建矢量；提供 `result` 时将结果写入该实例并返回 void。
@@ -8431,7 +8435,7 @@ ${n}`);
         __privateSet(result, _x2, __privateGet(value1, _x2) * __privateGet(value2, _x2));
         __privateSet(result, _y2, __privateGet(value1, _y2) * __privateGet(value2, _y2));
         __privateSet(result, _z2, __privateGet(value1, _z2) * __privateGet(value2, _z2));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.multiply", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.multiply", read, fast])));
       /**
        * 返回与源矢量方向相反、长度相等的矢量（各分量取负）。
        * 省略 `result` 时返回新建矢量；提供 `result` 时将结果写入该实例并返回 void。
@@ -8445,7 +8449,7 @@ ${n}`);
         __privateSet(result, _x2, -__privateGet(value, _x2));
         __privateSet(result, _y2, -__privateGet(value, _y2));
         __privateSet(result, _z2, -__privateGet(value, _z2));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.negate", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.negate", read, fast])));
       /**
        * 将源矢量单位化，返回与源矢量同方向的单位矢量。
        * 省略 `result` 时返回新建矢量；提供 `result` 时将结果写入该实例并返回 void。
@@ -8461,7 +8465,7 @@ ${n}`);
         __privateSet(result, _x2, __privateGet(value, _x2) * factor);
         __privateSet(result, _y2, __privateGet(value, _y2) * factor);
         __privateSet(result, _z2, __privateGet(value, _z2) * factor);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.normalize", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.normalize", read, fast])));
       /**
        * 按 `vector - 2 * (vector · normal) * normal` 计算矢量关于表面的反射，`normal` 应为单位法线。
        * 省略 `result` 时返回新建矢量；提供 `result` 时将结果写入该实例并返回 void。
@@ -8484,7 +8488,7 @@ ${n}`);
         __privateSet(result, _x2, __privateGet(vector, _x2) - __privateGet(normal, _x2) * factor);
         __privateSet(result, _y2, __privateGet(vector, _y2) - __privateGet(normal, _y2) * factor);
         __privateSet(result, _z2, __privateGet(vector, _z2) - __privateGet(normal, _z2) * factor);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.reflect", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.reflect", read, fast])));
       /**
        * 使用三次平滑方程（3t² − 2t³）在两个矢量之间插值，`amount` 会先限制在 [0, 1] 内。
        * 省略 `result` 时返回新建矢量；提供 `result` 时将结果写入该实例并返回 void。
@@ -8504,7 +8508,7 @@ ${n}`);
         __privateSet(result, _x2, MathHelper.smoothStep(__privateGet(value1, _x2), __privateGet(value2, _x2), amount));
         __privateSet(result, _y2, MathHelper.smoothStep(__privateGet(value1, _y2), __privateGet(value2, _y2), amount));
         __privateSet(result, _z2, MathHelper.smoothStep(__privateGet(value1, _z2), __privateGet(value2, _z2), amount));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.smoothStep", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.smoothStep", read, fast])));
       /**
        * 从第一个矢量逐分量减去第二个矢量。
        * 省略 `result` 时返回新建矢量；提供 `result` 时将结果写入该实例并返回 void。
@@ -8523,7 +8527,7 @@ ${n}`);
         __privateSet(result, _x2, __privateGet(value1, _x2) - __privateGet(value2, _x2));
         __privateSet(result, _y2, __privateGet(value1, _y2) - __privateGet(value2, _y2));
         __privateSet(result, _z2, __privateGet(value1, _z2) - __privateGet(value2, _z2));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector3.subtract", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector3.subtract", read, fast])));
       Vector3 = _Vector3;
       vector3_default = Vector3;
     }
@@ -9158,7 +9162,7 @@ ${n}`);
       }).add([_BoundingSphere, _BoundingSphere, _BoundingSphere], function(original, additional, result) {
         var _a7;
         __privateMethod(_a7 = _BoundingSphere, _BoundingSphere_static, merge_fn).call(_a7, original, additional, result);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:BoundingSphere.createMerged", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["26:BoundingSphere.createMerged", read, fast])));
       BoundingSphere = _BoundingSphere;
       bounding_sphere_default = BoundingSphere;
     }
@@ -10000,7 +10004,7 @@ ${n}`);
           Math.max(oMax.y, aMax.y),
           Math.max(oMax.z, aMax.z)
         );
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["30:BoundingBox.createMerged", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["25:BoundingBox.createMerged", read, fast])));
       BoundingBox = _BoundingBox;
       bounding_box_default = BoundingBox;
     }
@@ -10829,7 +10833,7 @@ ${n}`);
         __privateSet(result, _y3, __privateGet(value1, _y3) + __privateGet(value2, _y3));
         __privateSet(result, _z3, __privateGet(value1, _z3) + __privateGet(value2, _z3));
         __privateSet(result, _w2, __privateGet(value1, _w2) + __privateGet(value2, _w2));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["39:Vector4.add", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:Vector4.add", read, fast])));
       /**
        * 返回四维三角形中由质心（重心）坐标指定点的四维笛卡尔坐标。
        * @param value1 包含三角形顶点 1 的四维笛卡尔坐标的 Vector4。
@@ -10852,7 +10856,7 @@ ${n}`);
         __privateSet(result, _y3, MathHelper.barycentric(__privateGet(value1, _y3), __privateGet(value2, _y3), __privateGet(value3, _y3), amount1, amount2));
         __privateSet(result, _z3, MathHelper.barycentric(__privateGet(value1, _z3), __privateGet(value2, _z3), __privateGet(value3, _z3), amount1, amount2));
         __privateSet(result, _w2, MathHelper.barycentric(__privateGet(value1, _w2), __privateGet(value2, _w2), __privateGet(value3, _w2), amount1, amount2));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["39:Vector4.barycentric", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:Vector4.barycentric", read, fast])));
       /**
        * 用指定的位置执行 Catmull-Rom 插值。
        * @param value1 插值中的第一个位置。
@@ -10875,7 +10879,7 @@ ${n}`);
         __privateSet(result, _y3, MathHelper.catmullRom(__privateGet(value1, _y3), __privateGet(value2, _y3), __privateGet(value3, _y3), __privateGet(value4, _y3), amount));
         __privateSet(result, _z3, MathHelper.catmullRom(__privateGet(value1, _z3), __privateGet(value2, _z3), __privateGet(value3, _z3), __privateGet(value4, _z3), amount));
         __privateSet(result, _w2, MathHelper.catmullRom(__privateGet(value1, _w2), __privateGet(value2, _w2), __privateGet(value3, _w2), __privateGet(value4, _w2), amount));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["39:Vector4.catmullRom", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:Vector4.catmullRom", read, fast])));
       /**
        * 将值限制在指定范围内。
        * @param value1 逐分量待限制的源矢量。
@@ -10896,7 +10900,7 @@ ${n}`);
         __privateSet(result, _y3, MathHelper.clamp(__privateGet(value1, _y3), __privateGet(min, _y3), __privateGet(max, _y3)));
         __privateSet(result, _z3, MathHelper.clamp(__privateGet(value1, _z3), __privateGet(min, _z3), __privateGet(max, _z3)));
         __privateSet(result, _w2, MathHelper.clamp(__privateGet(value1, _w2), __privateGet(min, _w2), __privateGet(max, _w2)));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["39:Vector4.clamp", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:Vector4.clamp", read, fast])));
       /**
        * 计算两个矢量之间的距离。
        * @param value1 源矢量。
@@ -10909,7 +10913,7 @@ ${n}`);
         const deltaY = value1.y - value2.y;
         const deltaZ = value1.z - value2.z;
         return Math.sqrt(deltaW ** 2 + deltaX ** 2 + deltaY ** 2 + deltaZ ** 2);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["39:Vector4.distance", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:Vector4.distance", read, fast])));
       /**
        * 计算两个矢量之间距离的平方。
        * @param value1 源矢量。
@@ -10922,7 +10926,7 @@ ${n}`);
         const deltaY = value1.y - value2.y;
         const deltaZ = value1.z - value2.z;
         return deltaW ** 2 + deltaX ** 2 + deltaY ** 2 + deltaZ ** 2;
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["39:Vector4.distanceSquared", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:Vector4.distanceSquared", read, fast])));
       /**
        * 将矢量除以标量或另一个矢量；支持省略或传入 `result` 输出矢量的两种重载。
        * @param value1 源矢量。
@@ -10957,7 +10961,7 @@ ${n}`);
         __privateSet(result, _y3, __privateGet(value1, _y3) / __privateGet(value2, _y3));
         __privateSet(result, _z3, __privateGet(value1, _z3) / __privateGet(value2, _z3));
         __privateSet(result, _w2, __privateGet(value1, _w2) / __privateGet(value2, _w2));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["39:Vector4.divide", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:Vector4.divide", read, fast])));
       /**
        * 计算两个矢量的点积。
        * @param vector1 源矢量。
@@ -10968,7 +10972,7 @@ ${n}`);
         const x1 = __privateGet(vector1, _x3), y1 = __privateGet(vector1, _y3), z1 = __privateGet(vector1, _z3), w1 = __privateGet(vector1, _w2);
         const x2 = __privateGet(vector2, _x3), y2 = __privateGet(vector2, _y3), z22 = __privateGet(vector2, _z3), w22 = __privateGet(vector2, _w2);
         return x1 * x2 + y1 * y2 + z1 * z22 + w1 * w22;
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["39:Vector4.dot", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:Vector4.dot", read, fast])));
       /**
        * 执行 Hermite 样条插值。
        * @param value1 源位置矢量。
@@ -10991,7 +10995,7 @@ ${n}`);
         __privateSet(result, _y3, MathHelper.hermite(__privateGet(value1, _y3), __privateGet(tangent1, _y3), __privateGet(value2, _y3), __privateGet(tangent2, _y3), amount));
         __privateSet(result, _z3, MathHelper.hermite(__privateGet(value1, _z3), __privateGet(tangent1, _z3), __privateGet(value2, _z3), __privateGet(tangent2, _z3), amount));
         __privateSet(result, _w2, MathHelper.hermite(__privateGet(value1, _w2), __privateGet(tangent1, _w2), __privateGet(value2, _w2), __privateGet(tangent2, _w2), amount));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["39:Vector4.hermite", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:Vector4.hermite", read, fast])));
       /**
        * 在两个矢量之间执行线性插值。
        * @param value1 源矢量。
@@ -11012,7 +11016,7 @@ ${n}`);
         __privateSet(result, _y3, MathHelper.lerp(__privateGet(value1, _y3), __privateGet(value2, _y3), amount));
         __privateSet(result, _z3, MathHelper.lerp(__privateGet(value1, _z3), __privateGet(value2, _z3), amount));
         __privateSet(result, _w2, MathHelper.lerp(__privateGet(value1, _w2), __privateGet(value2, _w2), amount));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["39:Vector4.lerp", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:Vector4.lerp", read, fast])));
       /**
        * 从每个匹配的组件对中返回包含最大值的矢量。
        * @param value1 源矢量。
@@ -11032,7 +11036,7 @@ ${n}`);
         __privateSet(result, _y3, Math.max(__privateGet(value1, _y3), __privateGet(value2, _y3)));
         __privateSet(result, _z3, Math.max(__privateGet(value1, _z3), __privateGet(value2, _z3)));
         __privateSet(result, _w2, Math.max(__privateGet(value1, _w2), __privateGet(value2, _w2)));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["39:Vector4.max", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:Vector4.max", read, fast])));
       /**
        * 从每个匹配的组件对中返回包含最小值的矢量。
        * @param value1 源矢量。
@@ -11052,7 +11056,7 @@ ${n}`);
         __privateSet(result, _y3, Math.min(__privateGet(value1, _y3), __privateGet(value2, _y3)));
         __privateSet(result, _z3, Math.min(__privateGet(value1, _z3), __privateGet(value2, _z3)));
         __privateSet(result, _w2, Math.min(__privateGet(value1, _w2), __privateGet(value2, _w2)));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["39:Vector4.min", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:Vector4.min", read, fast])));
       /**
        * 将矢量乘以标量或另一个矢量；支持省略或传入 `result` 输出矢量的两种重载。
        * @param value1 源矢量。
@@ -11085,7 +11089,7 @@ ${n}`);
         __privateSet(result, _y3, __privateGet(value1, _y3) * __privateGet(value2, _y3));
         __privateSet(result, _z3, __privateGet(value1, _z3) * __privateGet(value2, _z3));
         __privateSet(result, _w2, __privateGet(value1, _w2) * __privateGet(value2, _w2));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["39:Vector4.multiply", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:Vector4.multiply", read, fast])));
       /**
        * 返回指向反方向的矢量。
        * @param value 源矢量。
@@ -11099,7 +11103,7 @@ ${n}`);
         __privateSet(result, _y3, -__privateGet(value, _y3));
         __privateSet(result, _z3, -__privateGet(value, _z3));
         __privateSet(result, _w2, -__privateGet(value, _w2));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["39:Vector4.negate", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:Vector4.negate", read, fast])));
       /**
        * 将指定矢量单位化。
        * @param vector 源 Vector4。
@@ -11117,7 +11121,7 @@ ${n}`);
         __privateSet(result, _y3, y * factor);
         __privateSet(result, _z3, z5 * factor);
         __privateSet(result, _w2, w4 * factor);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["39:Vector4.normalize", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:Vector4.normalize", read, fast])));
       /**
        * 使用三次方程计算两个值之间的插值。
        * @param value1 源值。
@@ -11138,7 +11142,7 @@ ${n}`);
         __privateSet(result, _y3, MathHelper.smoothStep(__privateGet(value1, _y3), __privateGet(value2, _y3), amount));
         __privateSet(result, _z3, MathHelper.smoothStep(__privateGet(value1, _z3), __privateGet(value2, _z3), amount));
         __privateSet(result, _w2, MathHelper.smoothStep(__privateGet(value1, _w2), __privateGet(value2, _w2), amount));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["39:Vector4.smoothStep", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:Vector4.smoothStep", read, fast])));
       /**
        * 将一个矢量减去一个矢量。
        * @param value1 被减矢量。
@@ -11158,7 +11162,7 @@ ${n}`);
         __privateSet(result, _y3, __privateGet(value1, _y3) - __privateGet(value2, _y3));
         __privateSet(result, _z3, __privateGet(value1, _z3) - __privateGet(value2, _z3));
         __privateSet(result, _w2, __privateGet(value1, _w2) - __privateGet(value2, _w2));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["39:Vector4.subtract", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["33:Vector4.subtract", read, fast])));
       Vector4 = _Vector4;
       vector4_default = Vector4;
     }
@@ -11473,7 +11477,7 @@ ${n}`);
         const length = __privateGet(value, _normal).length();
         Vector3.normalize(__privateGet(value, _normal), __privateGet(result, _normal));
         __privateSet(result, _d, __privateGet(value, _d) / length);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["23:Plane.normalize", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["22:Plane.normalize", read, fast])));
       Plane = _Plane;
       plane_default = Plane;
     }
@@ -15237,7 +15241,7 @@ ${n}`);
       }).add([_Vector2, _Vector2, _Vector2], function(value1, value2, result) {
         __privateSet(result, _x4, __privateGet(value1, _x4) + __privateGet(value2, _x4));
         __privateSet(result, _y4, __privateGet(value1, _y4) + __privateGet(value2, _y4));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.add", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.add", read, fast])));
       /**
        * 返回一个相对于 2D 三角形的质心（重心）坐标中某指定点的 2D Cartesian 坐标所在的 Vector2。
        * @param value1 包含三角形顶点 1 的 2D Cartesian 坐标的 Vector2。
@@ -15256,7 +15260,7 @@ ${n}`);
       }).add([_Vector2, _Vector2, _Vector2, Number, Number, _Vector2], function(value1, value2, value3, amount1, amount2, result) {
         __privateSet(result, _x4, MathHelper.barycentric(__privateGet(value1, _x4), __privateGet(value2, _x4), __privateGet(value3, _x4), amount1, amount2));
         __privateSet(result, _y4, MathHelper.barycentric(__privateGet(value1, _y4), __privateGet(value2, _y4), __privateGet(value3, _y4), amount1, amount2));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.barycentric", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.barycentric", read, fast])));
       /**
        * 用指定的位置执行 Catmull-Rom 插值。
        * @param value1 插值中的第一个位置。
@@ -15275,7 +15279,7 @@ ${n}`);
       }).add([_Vector2, _Vector2, _Vector2, _Vector2, Number, _Vector2], function(value1, value2, value3, value4, amount, result) {
         __privateSet(result, _x4, MathHelper.catmullRom(__privateGet(value1, _x4), __privateGet(value2, _x4), __privateGet(value3, _x4), __privateGet(value4, _x4), amount));
         __privateSet(result, _y4, MathHelper.catmullRom(__privateGet(value1, _y4), __privateGet(value2, _y4), __privateGet(value3, _y4), __privateGet(value4, _y4), amount));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.catmullRom", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.catmullRom", read, fast])));
       /**
        * 将值限制在指定范围内。
        * @param value1 要限制的值。
@@ -15292,7 +15296,7 @@ ${n}`);
       }).add([_Vector2, _Vector2, _Vector2, _Vector2], function(value1, min, max, result) {
         __privateSet(result, _x4, MathHelper.clamp(__privateGet(value1, _x4), __privateGet(min, _x4), __privateGet(max, _x4)));
         __privateSet(result, _y4, MathHelper.clamp(__privateGet(value1, _y4), __privateGet(min, _y4), __privateGet(max, _y4)));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.clamp", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.clamp", read, fast])));
       /**
        * 计算两个矢量的叉积。
        * @param value1 源矢量。
@@ -15301,7 +15305,7 @@ ${n}`);
        */
       __publicField(_Vector2, "cross", St().add([_Vector2, _Vector2], function(value1, value2) {
         return __privateGet(value1, _x4) * __privateGet(value2, _y4) - __privateGet(value1, _y4) * __privateGet(value2, _x4);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.cross", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.cross", read, fast])));
       /**
        * 计算两个矢量之间的距离。
        * @param value1 源矢量。
@@ -15312,7 +15316,7 @@ ${n}`);
         const v1 = __privateGet(value1, _x4) - __privateGet(value2, _x4);
         const v2 = __privateGet(value1, _y4) - __privateGet(value2, _y4);
         return Math.sqrt(v1 * v1 + v2 * v2);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.distance", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.distance", read, fast])));
       /**
        * 计算两个矢量之间的平方距离（省去开方运算）。
        * @param value1 源矢量。
@@ -15323,7 +15327,7 @@ ${n}`);
         const v1 = __privateGet(value1, _x4) - __privateGet(value2, _x4);
         const v2 = __privateGet(value1, _y4) - __privateGet(value2, _y4);
         return v1 * v1 + v2 * v2;
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.distanceSquared", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.distanceSquared", read, fast])));
       /**
        * 将矢量与标量或另一个矢量相除，支持逐分量相除。
        * @param value1 源矢量。
@@ -15350,7 +15354,7 @@ ${n}`);
       }).add([_Vector2, _Vector2, _Vector2], function(value1, value2, result) {
         __privateSet(result, _x4, __privateGet(value1, _x4) / __privateGet(value2, _x4));
         __privateSet(result, _y4, __privateGet(value1, _y4) / __privateGet(value2, _y4));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.divide", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.divide", read, fast])));
       /**
        * 计算两个矢量的点积。如果两个矢量均为单位矢量，则点积返回 -1 到 1 之间的浮点值，该值可以用来确定两个矢量之间的角度的一些性质。例如，它可以显示这些矢量是正交、平行，还是互为锐角或钝角。
        * @param value1 源矢量。
@@ -15359,7 +15363,7 @@ ${n}`);
        */
       __publicField(_Vector2, "dot", St().add([_Vector2, _Vector2], function(value1, value2) {
         return __privateGet(value1, _x4) * __privateGet(value2, _x4) + __privateGet(value1, _y4) * __privateGet(value2, _y4);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.dot", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.dot", read, fast])));
       /**
        * 执行 Hermite 样条插值。
        * @param value1 源位置矢量。
@@ -15378,7 +15382,7 @@ ${n}`);
       }).add([_Vector2, _Vector2, _Vector2, _Vector2, Number, _Vector2], function(value1, tangent1, value2, tangent2, amount, result) {
         __privateSet(result, _x4, MathHelper.hermite(__privateGet(value1, _x4), __privateGet(tangent1, _x4), __privateGet(value2, _x4), __privateGet(tangent2, _x4), amount));
         __privateSet(result, _y4, MathHelper.hermite(__privateGet(value1, _y4), __privateGet(tangent1, _y4), __privateGet(value2, _y4), __privateGet(tangent2, _y4), amount));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.hermite", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.hermite", read, fast])));
       /**
        * 在两个矢量之间执行线性插值。
        * @param value1 源矢量。
@@ -15395,7 +15399,7 @@ ${n}`);
       }).add([_Vector2, _Vector2, Number, _Vector2], function(value1, value2, amount, result) {
         __privateSet(result, _x4, MathHelper.lerp(__privateGet(value1, _x4), __privateGet(value2, _x4), amount));
         __privateSet(result, _y4, MathHelper.lerp(__privateGet(value1, _y4), __privateGet(value2, _y4), amount));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.lerp", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.lerp", read, fast])));
       /**
        * 从每个匹配的组件对中返回包含最大值的矢量。
        * @param value1 源矢量。
@@ -15411,7 +15415,7 @@ ${n}`);
       }).add([_Vector2, _Vector2, _Vector2], function(value1, value2, result) {
         __privateSet(result, _x4, __privateGet(value1, _x4) > __privateGet(value2, _x4) ? __privateGet(value1, _x4) : __privateGet(value2, _x4));
         __privateSet(result, _y4, __privateGet(value1, _y4) > __privateGet(value2, _y4) ? __privateGet(value1, _y4) : __privateGet(value2, _y4));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.max", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.max", read, fast])));
       /**
        * 从每个匹配的组件对中返回包含最小值的矢量。
        * @param value1 源矢量。
@@ -15427,7 +15431,7 @@ ${n}`);
       }).add([_Vector2, _Vector2, _Vector2], function(value1, value2, result) {
         __privateSet(result, _x4, __privateGet(value1, _x4) < __privateGet(value2, _x4) ? __privateGet(value1, _x4) : __privateGet(value2, _x4));
         __privateSet(result, _y4, __privateGet(value1, _y4) < __privateGet(value2, _y4) ? __privateGet(value1, _y4) : __privateGet(value2, _y4));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.min", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.min", read, fast])));
       /**
        * 将矢量与标量或另一个矢量相乘，支持逐分量相乘。
        * @param value1 源矢量。
@@ -15452,7 +15456,7 @@ ${n}`);
       }).add([_Vector2, _Vector2, _Vector2], function(value1, value2, result) {
         __privateSet(result, _x4, __privateGet(value1, _x4) * __privateGet(value2, _x4));
         __privateSet(result, _y4, __privateGet(value1, _y4) * __privateGet(value2, _y4));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.multiply", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.multiply", read, fast])));
       /**
        * 返回指向反方向的矢量。
        * @param value 源矢量。
@@ -15467,7 +15471,7 @@ ${n}`);
       }).add([_Vector2, _Vector2], function(value, result) {
         __privateSet(result, _x4, -__privateGet(value, _x4));
         __privateSet(result, _y4, -__privateGet(value, _y4));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.negate", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.negate", read, fast])));
       /**
        * 根据指定的矢量创建单位矢量。结果是与原始矢量相同方向的长度矢量单位。
        * @param value 源 Vector2。
@@ -15484,7 +15488,7 @@ ${n}`);
         const val = 1 / Math.sqrt(__privateGet(value, _x4) * __privateGet(value, _x4) + __privateGet(value, _y4) * __privateGet(value, _y4));
         __privateSet(result, _x4, __privateGet(value, _x4) * val);
         __privateSet(result, _y4, __privateGet(value, _y4) * val);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.normalize", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.normalize", read, fast])));
       /**
        * 确定给定矢量和法线的反射矢量。
        * @param vector 源矢量。
@@ -15503,7 +15507,7 @@ ${n}`);
         const x2 = __privateGet(normal, _x4), y = __privateGet(normal, _y4);
         __privateSet(result, _x4, __privateGet(vector, _x4) - x2 * val);
         __privateSet(result, _y4, __privateGet(vector, _y4) - y * val);
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.reflect", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.reflect", read, fast])));
       /**
        * 使用三次方程计算两个值之间的插值。
        * @param value1 源值。
@@ -15520,7 +15524,7 @@ ${n}`);
       }).add([_Vector2, _Vector2, Number, _Vector2], function(value1, value2, amount, result) {
         __privateSet(result, _x4, MathHelper.smoothStep(__privateGet(value1, _x4), __privateGet(value2, _x4), amount));
         __privateSet(result, _y4, MathHelper.smoothStep(__privateGet(value1, _y4), __privateGet(value2, _y4), amount));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.smoothStep", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.smoothStep", read, fast])));
       /**
        * 将一个矢量减去一个矢量。
        * @param value1 源矢量。
@@ -15536,7 +15540,7 @@ ${n}`);
       }).add([_Vector2, _Vector2, _Vector2], function(value1, value2, result) {
         __privateSet(result, _x4, __privateGet(value1, _x4) - __privateGet(value2, _x4));
         __privateSet(result, _y4, __privateGet(value1, _y4) - __privateGet(value2, _y4));
-      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["24:Vector2.subtract", read, fast])));
+      }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["21:Vector2.subtract", read, fast])));
       Vector2 = _Vector2;
       vector2_default = Vector2;
     }
@@ -16856,7 +16860,7 @@ ${n}`);
   function __jyoGuard13(self, current, a0, a1, a2) {
     var _a7;
     const slot = slots.get(current);
-    const kernel = slot && slot[0] === "40:Rectangle.union" && slot[1](1, arguments);
+    const kernel = slot && slot[0] === "38:Rectangle.union" && slot[1](1, arguments);
     const stats2 = globalThis[_a7 = /* @__PURE__ */ Symbol.for("@jyostudio/overload:stats")] ?? (globalThis[_a7] = { hits: 0, misses: 0 });
     if (kernel) stats2.hits++;
     else stats2.misses++;
@@ -17204,7 +17208,7 @@ ${n}`);
       result.width = 0;
       result.height = 0;
     }
-  }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["40:Rectangle.intersect", read, fast])));
+  }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["38:Rectangle.intersect", read, fast])));
   /**
    * 创建一个完全包含两个其他矩形的新 Rectangle。
    * 省略 `result` 时返回新矩形；传入 `result` 时原地写入并集并返回 `void`。
@@ -17226,7 +17230,7 @@ ${n}`);
     result.y = y;
     result.width = right - x2;
     result.height = bottom - y;
-  }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["40:Rectangle.union", read, fast])));
+  }).compile("@jyostudio/overload:aot:1", (fn, read, fast) => slots.set(fn, ["38:Rectangle.union", read, fast])));
   var Rectangle = _Rectangle;
   var rectangle_default = Rectangle;
 
@@ -18168,7 +18172,7 @@ ${n}`);
     const loop = before ? pre : post;
     if (loop === curve_loop_type_default.constant) return before ? first.value : last.value;
     if (loop === curve_loop_type_default.linear) {
-      return before ? first.value - first.tangentIn * (first.position - position) : last.value + first.tangentOut * (position - last.position);
+      return before ? first.value - first.tangentIn * (first.position - position) : last.value + last.tangentOut * (position - last.position);
     }
     const period = last.position - first.position;
     if (period <= 0) return before ? first.value : last.value;
@@ -18558,8 +18562,31 @@ ${n}`);
         curve.preLoop = curve_loop_type_default.linear;
         expect(curve.evaluate(-1)).to.equal(-1);
         curve.keys[0].tangentOut = 2;
+        curve.keys[1].tangentIn = -3;
+        curve.keys[1].tangentOut = 4;
         curve.postLoop = curve_loop_type_default.linear;
-        expect(curve.evaluate(2)).to.equal(12);
+        expect(curve.evaluate(2)).to.equal(14);
+        expect(curve.evaluate(2)).to.not.equal(10 + curve.keys[0].tangentOut * (2 - 1));
+      });
+      it("extends linearly from the last key tangent in evaluate() and createSampler()", () => {
+        const curve = new Curve();
+        curve.keys.addRange([new CurveKey(0, 5, 2, 3), new CurveKey(4, 11, -3, 7)]);
+        curve.preLoop = curve_loop_type_default.linear;
+        curve.postLoop = curve_loop_type_default.linear;
+        expect(curve.keys[0].tangentOut).to.equal(3);
+        expect(curve.keys[1].tangentOut).to.equal(7);
+        expect(curve.evaluate(6)).to.equal(25);
+        expect(curve.evaluate(6)).to.not.equal(11 + 3 * (6 - 4));
+        expect(curve.evaluate(-2)).to.equal(1);
+        const sample = curve.createSampler();
+        expect(sample(6)).to.equal(25);
+        expect(sample(-2)).to.equal(1);
+        for (const t of [-10, -2, 0, 2, 4, 6, 10]) {
+          expect(sample(t), `sampler(${t})`).to.equal(curve.evaluate(t));
+        }
+        curve.keys[1].tangentOut = 100;
+        expect(sample(6)).to.equal(25);
+        expect(curve.evaluate(6)).to.equal(211);
       });
       it("equals", () => {
         const c1 = new Curve();
@@ -19267,7 +19294,7 @@ ${n}`);
   function __jyoGuard14(self, current, a0, a1, a2, a3, a4) {
     var _a7;
     const slot = slots.get(current);
-    const kernel = slot && slot[0] === "19:MathHelper.barycentric" && (slot[2] && typeof a0 === "number" && typeof a1 === "number" && typeof a2 === "number" && typeof a3 === "number" && typeof a4 === "number" ? slot[2][0] : slot[1](0, arguments));
+    const kernel = slot && slot[0] === "32:MathHelper.barycentric" && (slot[2] && typeof a0 === "number" && typeof a1 === "number" && typeof a2 === "number" && typeof a3 === "number" && typeof a4 === "number" ? slot[2][0] : slot[1](0, arguments));
     const stats2 = globalThis[_a7 = /* @__PURE__ */ Symbol.for("@jyostudio/overload:stats")] ?? (globalThis[_a7] = { hits: 0, misses: 0 });
     if (kernel) stats2.hits++;
     else stats2.misses++;
@@ -19276,7 +19303,7 @@ ${n}`);
   function __jyoGuard2(self, current, a0, a1, a2, a3, a4) {
     var _a7;
     const slot = slots.get(current);
-    const kernel = slot && slot[0] === "19:MathHelper.catmullRom" && (slot[2] && typeof a0 === "number" && typeof a1 === "number" && typeof a2 === "number" && typeof a3 === "number" && typeof a4 === "number" ? slot[2][0] : slot[1](0, arguments));
+    const kernel = slot && slot[0] === "32:MathHelper.catmullRom" && (slot[2] && typeof a0 === "number" && typeof a1 === "number" && typeof a2 === "number" && typeof a3 === "number" && typeof a4 === "number" ? slot[2][0] : slot[1](0, arguments));
     const stats2 = globalThis[_a7 = /* @__PURE__ */ Symbol.for("@jyostudio/overload:stats")] ?? (globalThis[_a7] = { hits: 0, misses: 0 });
     if (kernel) stats2.hits++;
     else stats2.misses++;
@@ -19285,7 +19312,7 @@ ${n}`);
   function __jyoGuard3(self, current, a0, a1, a2) {
     var _a7;
     const slot = slots.get(current);
-    const kernel = slot && slot[0] === "19:MathHelper.clamp" && (slot[2] && typeof a0 === "number" && typeof a1 === "number" && typeof a2 === "number" ? slot[2][0] : slot[1](0, arguments));
+    const kernel = slot && slot[0] === "32:MathHelper.clamp" && (slot[2] && typeof a0 === "number" && typeof a1 === "number" && typeof a2 === "number" ? slot[2][0] : slot[1](0, arguments));
     const stats2 = globalThis[_a7 = /* @__PURE__ */ Symbol.for("@jyostudio/overload:stats")] ?? (globalThis[_a7] = { hits: 0, misses: 0 });
     if (kernel) stats2.hits++;
     else stats2.misses++;
@@ -19294,7 +19321,7 @@ ${n}`);
   function __jyoGuard4(self, current, a0, a1, a2, a3, a4) {
     var _a7;
     const slot = slots.get(current);
-    const kernel = slot && slot[0] === "19:MathHelper.hermite" && (slot[2] && typeof a0 === "number" && typeof a1 === "number" && typeof a2 === "number" && typeof a3 === "number" && typeof a4 === "number" ? slot[2][0] : slot[1](0, arguments));
+    const kernel = slot && slot[0] === "32:MathHelper.hermite" && (slot[2] && typeof a0 === "number" && typeof a1 === "number" && typeof a2 === "number" && typeof a3 === "number" && typeof a4 === "number" ? slot[2][0] : slot[1](0, arguments));
     const stats2 = globalThis[_a7 = /* @__PURE__ */ Symbol.for("@jyostudio/overload:stats")] ?? (globalThis[_a7] = { hits: 0, misses: 0 });
     if (kernel) stats2.hits++;
     else stats2.misses++;
@@ -19303,7 +19330,7 @@ ${n}`);
   function __jyoGuard5(self, current, a0, a1, a2) {
     var _a7;
     const slot = slots.get(current);
-    const kernel = slot && slot[0] === "19:MathHelper.lerp" && (slot[2] && typeof a0 === "number" && typeof a1 === "number" && typeof a2 === "number" ? slot[2][0] : slot[1](0, arguments));
+    const kernel = slot && slot[0] === "32:MathHelper.lerp" && (slot[2] && typeof a0 === "number" && typeof a1 === "number" && typeof a2 === "number" ? slot[2][0] : slot[1](0, arguments));
     const stats2 = globalThis[_a7 = /* @__PURE__ */ Symbol.for("@jyostudio/overload:stats")] ?? (globalThis[_a7] = { hits: 0, misses: 0 });
     if (kernel) stats2.hits++;
     else stats2.misses++;
@@ -19312,7 +19339,7 @@ ${n}`);
   function __jyoGuard6(self, current, a0, a1, a2) {
     var _a7;
     const slot = slots.get(current);
-    const kernel = slot && slot[0] === "19:MathHelper.smoothStep" && (slot[2] && typeof a0 === "number" && typeof a1 === "number" && typeof a2 === "number" ? slot[2][0] : slot[1](0, arguments));
+    const kernel = slot && slot[0] === "32:MathHelper.smoothStep" && (slot[2] && typeof a0 === "number" && typeof a1 === "number" && typeof a2 === "number" ? slot[2][0] : slot[1](0, arguments));
     const stats2 = globalThis[_a7 = /* @__PURE__ */ Symbol.for("@jyostudio/overload:stats")] ?? (globalThis[_a7] = { hits: 0, misses: 0 });
     if (kernel) stats2.hits++;
     else stats2.misses++;
@@ -19321,7 +19348,7 @@ ${n}`);
   function __jyoGuard7(self, current, a0) {
     var _a7;
     const slot = slots.get(current);
-    const kernel = slot && slot[0] === "19:MathHelper.toRadians" && (slot[2] && typeof a0 === "number" ? slot[2][0] : slot[1](0, arguments));
+    const kernel = slot && slot[0] === "32:MathHelper.toRadians" && (slot[2] && typeof a0 === "number" ? slot[2][0] : slot[1](0, arguments));
     const stats2 = globalThis[_a7 = /* @__PURE__ */ Symbol.for("@jyostudio/overload:stats")] ?? (globalThis[_a7] = { hits: 0, misses: 0 });
     if (kernel) stats2.hits++;
     else stats2.misses++;
@@ -19330,7 +19357,7 @@ ${n}`);
   function __jyoGuard8(self, current, a0) {
     var _a7;
     const slot = slots.get(current);
-    const kernel = slot && slot[0] === "19:MathHelper.wrapAngle" && (slot[2] && typeof a0 === "number" ? slot[2][0] : slot[1](0, arguments));
+    const kernel = slot && slot[0] === "32:MathHelper.wrapAngle" && (slot[2] && typeof a0 === "number" ? slot[2][0] : slot[1](0, arguments));
     const stats2 = globalThis[_a7 = /* @__PURE__ */ Symbol.for("@jyostudio/overload:stats")] ?? (globalThis[_a7] = { hits: 0, misses: 0 });
     if (kernel) stats2.hits++;
     else stats2.misses++;
@@ -19339,7 +19366,7 @@ ${n}`);
   function __jyoGuard9(self, current, a0) {
     var _a7;
     const slot = slots.get(current);
-    const kernel = slot && slot[0] === "19:MathHelper.isPowerOfTwo" && (slot[2] && typeof a0 === "number" ? slot[2][0] : slot[1](0, arguments));
+    const kernel = slot && slot[0] === "32:MathHelper.isPowerOfTwo" && (slot[2] && typeof a0 === "number" ? slot[2][0] : slot[1](0, arguments));
     const stats2 = globalThis[_a7 = /* @__PURE__ */ Symbol.for("@jyostudio/overload:stats")] ?? (globalThis[_a7] = { hits: 0, misses: 0 });
     if (kernel) stats2.hits++;
     else stats2.misses++;
@@ -19348,7 +19375,7 @@ ${n}`);
   function __jyoGuard10(self, current, a0) {
     var _a7;
     const slot = slots.get(current);
-    const kernel = slot && slot[0] === "19:MathHelper.floorPowerOfTwo" && (slot[2] && typeof a0 === "number" ? slot[2][0] : slot[1](0, arguments));
+    const kernel = slot && slot[0] === "32:MathHelper.floorPowerOfTwo" && (slot[2] && typeof a0 === "number" ? slot[2][0] : slot[1](0, arguments));
     const stats2 = globalThis[_a7 = /* @__PURE__ */ Symbol.for("@jyostudio/overload:stats")] ?? (globalThis[_a7] = { hits: 0, misses: 0 });
     if (kernel) stats2.hits++;
     else stats2.misses++;

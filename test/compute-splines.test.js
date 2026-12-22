@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import {
-    Vector2, Vector3, Bezier2, Bezier3, QuadraticBezier2, QuadraticBezier3,
+    ComputeContext, Vector2, Vector3, Bezier2, Bezier3, QuadraticBezier2, QuadraticBezier3,
     BSpline2, BSpline3, CatmullRomSpline2, CatmullRomSpline3, HermiteSpline2, HermiteSpline3,
     SplinePath2, SplinePath3, SplineBatch, CompiledSpline
 } from '../dist/index.js';
@@ -29,6 +29,116 @@ for (const [V, Bezier, Quad, BSpline, Catmull, Hermite, Path] of [
      * @returns 当前维度对应的 Vector2 或 Vector3 实例。
      */
     const p = (x, y, z = 0) => V === Vector2 ? new V(x, y) : new V(x, y, z);
+    /**
+     * 自实现的 SplineCurve：二维圆弧或三维螺旋线，用于验证自定义段编译。
+     */
+    class CustomCurve {
+        /**
+         * 初始化自定义段参数。
+         */
+        constructor() {
+            this.radius = dim === 2 ? 1.5 : 1;
+            this.sweep = Math.PI * 0.75;
+            this.height = 2;
+            this.scale = 1;
+        }
+        /**
+         * 将参数夹取到 [0, 1]。
+         * @param t 归一化参数。
+         * @returns 夹取后的参数。
+         */
+        clamp(t) { return Math.max(0, Math.min(1, t)); }
+        /**
+         * 按归一化参数求点。
+         * @param t 归一化参数。
+         * @returns 当前维度对应的向量。
+         */
+        evaluate(t) {
+            const u = this.clamp(t), theta = this.sweep * u, s = this.scale;
+            if (dim === 2) return new V(4 + Math.cos(theta) * this.radius * s, -2 + Math.sin(theta) * this.radius * s);
+            return new V(Math.cos(theta) * this.radius * s, this.height * u * s, Math.sin(theta) * this.radius * s);
+        }
+        /**
+         * 取单位切向量。
+         * @param t 归一化参数。
+         * @returns 单位切向量。
+         */
+        tangent(t) {
+            const theta = this.sweep * this.clamp(t);
+            if (dim === 2) return new V(-Math.sin(theta), Math.cos(theta));
+            const speed = Math.hypot(this.radius * this.sweep, this.height);
+            return new V(-this.radius * this.sweep * Math.sin(theta) / speed,
+                this.height / speed, this.radius * this.sweep * Math.cos(theta) / speed);
+        }
+        /**
+         * 取单位法向量。
+         * @param t 归一化参数。
+         * @returns 单位法向量；二维为左法线，三维为主法线。
+         */
+        normal(t) {
+            if (dim === 2) {
+                const d = this.tangent(t);
+                return new V(-d.y, d.x);
+            }
+            const theta = this.sweep * this.clamp(t);
+            return new V(-Math.cos(theta), 0, -Math.sin(theta));
+        }
+        /**
+         * 取非负曲率。
+         * @returns 当前曲线曲率。
+         */
+        curvature() {
+            if (dim === 2) return 1 / (this.radius * this.scale);
+            const speed = Math.hypot(this.radius * this.sweep, this.height);
+            return this.radius * this.sweep * this.sweep / (speed * speed) / this.scale;
+        }
+        /**
+         * 取曲线总弧长。
+         * @returns 总弧长。
+         */
+        length() {
+            if (dim === 2) return this.radius * this.sweep * this.scale;
+            return Math.hypot(this.radius * this.sweep, this.height) * this.scale;
+        }
+        /**
+         * 计算起点至指定参数的弧长。
+         * @param t 归一化终点参数。
+         * @returns 累计弧长。
+         */
+        arcLength(t) { return this.length() * this.clamp(t); }
+        /**
+         * 沿累计距离取点。
+         * @param distance 距起点的目标弧长。
+         * @returns 对应点；越界时返回相应端点。
+         */
+        sampleByDistance(distance) {
+            const length = this.length();
+            if (!(distance > 0)) return this.evaluate(0);
+            if (distance >= length) return this.evaluate(1);
+            return this.evaluate(distance / length);
+        }
+        /**
+         * 暴力采样估计最近点参数。
+         * @param point 查询点。
+         * @returns 最近点对应的归一化参数。
+         */
+        closestParameter(point) {
+            let best = 0, distance = Infinity;
+            for (let i = 0; i <= 256; i++) {
+                const t = i / 256, q = this.evaluate(t);
+                const d = dim === 2 ? Math.hypot(q.x - point.x, q.y - point.y)
+                    : Math.hypot(q.x - point.x, q.y - point.y, q.z - point.z);
+                if (d < distance) { distance = d; best = t; }
+            }
+            return best;
+        }
+        /**
+         * 返回最近点。
+         * @param point 查询点。
+         * @returns 最近点坐标。
+         */
+        closestPoint(point) { return this.evaluate(this.closestParameter(point)); }
+    }
     describe(`Compiled splines ${dim}D`, () => {
         it('matches scalar derivatives, nonuniform knots, endpoints and arc length', () => {
             const points = [p(0, 1), p(2, 1, -1), p(1, 6, 1), p(3, 0, 4), p(4, -2, 1), p(8, 3, 4)];
@@ -120,5 +230,187 @@ for (const [V, Bezier, Quad, BSpline, Catmull, Hermite, Path] of [
             expect(() => SplineBatch.tangent(snap, [0, NaN])).to.throw(RangeError);
             expect(() => SplineBatch.evaluate(snap, [1], new Float32Array(1))).to.throw(RangeError);
         });
+
+        it('compiles custom SplineCurve segments in nested paths and matches evaluate/tangent/normal/curvature', () => {
+            const custom = new CustomCurve();
+            const builtin = new Bezier([p(-3, 1), p(-2, 3, 1), p(-1, -1, 2), p(0, 0)]);
+            const nested = new Path([new Quad(p(1, 1), p(2, 2, 1), p(3, 0)), custom]);
+            const path = new Path([builtin, custom, nested]);
+            const snapshot = path.compile({ arcLengthSamples: 128 });
+            expect(snapshot).to.be.instanceOf(CompiledSpline);
+            expect(snapshot.dimension).to.equal(dim);
+            expect(snapshot.segmentCount).to.equal(4);
+            expect(snapshot.length()).to.be.closeTo(path.length(), 1e-9);
+            const ts = [-2, 0, .07, 1 / 3, .37, .5, 2 / 3, .79, .83, 5 / 6, .93, 1, 2];
+            const axes = dim === 2 ? ['x', 'y'] : ['x', 'y', 'z'];
+            for (const op of ['evaluate', 'tangent', 'normal', 'curvature']) {
+                for (const t of ts) {
+                    const actual = snapshot[op](t), expected = path[op](t);
+                    if (op === 'curvature') expect(actual, `${op}(${t})`).to.be.closeTo(expected, 1e-9);
+                    else for (const axis of axes) expect(actual[axis], `${op}(${t}).${axis}`).to.be.closeTo(expected[axis], 1e-9);
+                }
+                const batch = SplineBatch[op](snapshot, Float64Array.from(ts));
+                const ref = ts.flatMap(t => op === 'curvature' ? [path[op](t)] : axes.map(axis => path[op](t)[axis]));
+                near(batch, ref);
+            }
+            for (const t of [0, .1, .25, .4, .5, .71, .9, 1]) {
+                expect(snapshot.arcLength(t), `arcLength(${t})`).to.be.closeTo(path.arcLength(t), 1e-6);
+            }
+            const distances = [-1, 0, .05, .3, path.length() * .5, path.length() - .01, path.length(), path.length() + 1];
+            for (const distance of distances) {
+                const actual = snapshot.sampleByDistance(distance), expected = path.sampleByDistance(distance);
+                for (const axis of axes) {
+                    expect(actual[axis], `sampleByDistance(${distance}).${axis}`).to.be.closeTo(expected[axis], 1e-7);
+                }
+            }
+            near(SplineBatch.sampleByDistance(snapshot, distances),
+                distances.flatMap(distance => axes.map(axis => path.sampleByDistance(distance)[axis])), 1e-7);
+            // 自定义段按接口委托，原对象变化会反映到快照；内置段仍是编译时快照。
+            custom.scale = 2;
+            const changed = snapshot.evaluate(.5);
+            const live = path.evaluate(.5);
+            for (const axis of axes) expect(changed[axis], `delegated .${axis}`).to.be.closeTo(live[axis], 1e-9);
+            const batchHalf = SplineBatch.evaluate(snapshot, Float64Array.of(.5));
+            axes.forEach((axis, i) => expect(batchHalf[i], `batch delegated .${axis}`).to.be.closeTo(live[axis], 1e-9));
+        });
     });
 }
+
+describe('SplineBatch scheduling and limits', function () {
+    this.timeout(15000);
+    afterEach(() => {
+        ComputeContext.profiler.disable();
+        ComputeContext.profiler.reset();
+        ComputeContext.dispose();
+    });
+
+    it('publishes spline defaults without a WebGPU threshold', () => {
+        const defaults = ComputeContext.defaultThresholds;
+        expect(defaults.spline).to.deep.equal({ simd: 128 });
+        expect(defaults.spline).not.to.have.property('webgpu');
+        expect(Object.isFrozen(defaults.spline)).to.be.true;
+        expect(Object.isFrozen(defaults)).to.be.true;
+        expect(defaults.noise.webgpu).to.equal(16384);
+        expect(defaults.skinning.webgpu).to.equal(32768);
+        expect(defaults.culling.webgpu).to.equal(65536);
+        expect(defaults.collision.webgpu).to.equal(65536);
+        expect(defaults['xr.occlusionTest'].webgpu).to.equal(65536);
+        expect(defaults['xr.transformUVBatch'].webgpu).to.equal(65536);
+        expect(defaults.camera.webgpu).to.equal(65536);
+        for (const name of ['depthToPointCloud', 'projectXRPointCloud', 'reprojectXRDepthMap', 'spatial', 'color', 'packing']) {
+            expect(defaults[name].webgpu, name).to.equal(131072);
+        }
+    });
+
+    it('activates and validates the Wasm SIMD kernel for built-in polynomial splines', async function () {
+        if (await ComputeContext.initialize({ backend: 'simd' }) !== 'simd') this.skip();
+        expect(ComputeContext.simdEnabled).to.be.true;
+        ComputeContext.profiler.reset();
+        ComputeContext.profiler.enable();
+        try {
+            for (const [V, Bezier, Path] of [[Vector2, Bezier2, SplinePath2], [Vector3, Bezier3, SplinePath3]]) {
+                const dim = V === Vector2 ? 2 : 3;
+                const p = (x, y, z = 0) => V === Vector2 ? new V(x, y) : new V(x, y, z);
+                const source = new Path([new Bezier([p(0, 0), p(1, 2, 1), p(3, -1, 2), p(5, 1, 0)])]);
+                const snap = source.compile({ arcLengthSamples: 64 });
+                const ts = Float32Array.from({ length: 257 }, (_, i) => -.1 + 1.2 * i / 256);
+                for (const op of ['evaluate', 'tangent', ...(dim === 2 ? ['normal'] : [])]) {
+                    const values = SplineBatch[op](snap, ts);
+                    const ref = Array.from(ts).flatMap(t => {
+                        const v = snap[op](t);
+                        return dim === 2 ? [v.x, v.y] : [v.x, v.y, v.z];
+                    });
+                    near(values, ref, 1e-5);
+                    const row = ComputeContext.profiler.getStats()
+                        .find(entry => entry.operation === `spline.${op}` && entry.backend === 'simd');
+                    expect(row?.calls, op).to.be.greaterThan(0);
+                }
+                for (const op of ['evaluate', 'tangent', 'normal', 'curvature']) {
+                    const ts64 = Float64Array.from([-Infinity, 0, .25, .5, .999, 1, Infinity]);
+                    const values = SplineBatch[op](snap, ts64);
+                    for (let i = 0; i < ts64.length; i++) {
+                        if (op === 'curvature') expect(values[i]).to.be.closeTo(snap.curvature(ts64[i]), 1e-9);
+                        else {
+                            const v = snap[op](ts64[i]);
+                            expect(values[i * dim], `${op}[${i}].x`).to.be.closeTo(v.x, 1e-9);
+                            expect(values[i * dim + 1], `${op}[${i}].y`).to.be.closeTo(v.y, 1e-9);
+                            if (dim === 3) expect(values[i * dim + 2], `${op}[${i}].z`).to.be.closeTo(v.z, 1e-9);
+                        }
+                    }
+                }
+            }
+        } finally {
+            ComputeContext.profiler.disable();
+            ComputeContext.profiler.reset();
+        }
+    });
+
+    it('keeps custom segments on the JS delegation path without SIMD', async () => {
+        if (await ComputeContext.initialize({ backend: 'simd' }) !== 'simd') this.skip();
+        const custom = {
+            /**
+             * 归一化参数处的点。
+             * @param t 归一化参数。
+             * @returns 二维点。
+             */
+            evaluate: t => new Vector2(t, t * t),
+            /**
+             * 单位切向量。
+             * @param t 归一化参数。
+             * @returns 单位切向量。
+             */
+            tangent: t => { const n = Math.hypot(1, 2 * t); return new Vector2(1 / n, 2 * t / n); },
+            /**
+             * 单位法向量。
+             * @param t 归一化参数。
+             * @returns 单位左法线。
+             */
+            normal: t => { const n = Math.hypot(1, 2 * t); return new Vector2(-2 * t / n, 1 / n); },
+            /**
+             * 曲率。
+             * @returns 常数曲率。
+             */
+            curvature: () => 2,
+            /**
+             * 总弧长。
+             * @returns 弧长。
+             */
+            length: () => 1,
+            /**
+             * 累计弧长。
+             * @param t 归一化参数。
+             * @returns 累计弧长。
+             */
+            arcLength: t => Math.max(0, Math.min(1, t)),
+            /**
+             * 按距离取点。
+             * @param d 累计距离。
+             * @returns 点。
+             */
+            sampleByDistance: d => new Vector2(Math.max(0, Math.min(1, d)), Math.max(0, Math.min(1, d)) ** 2),
+            /**
+             * 最近参数（占位）。
+             * @returns 0。
+             */
+            closestParameter: () => 0,
+            /**
+             * 最近点（占位）。
+             * @param point 查询点。
+             * @returns 查询点。
+             */
+            closestPoint: point => point
+        };
+        const snap = new SplinePath2().add(custom).compile();
+        const ts = Float64Array.from([0, .25, .5, .75, 1]);
+        ComputeContext.profiler.reset();
+        ComputeContext.profiler.enable();
+        try {
+            const values = SplineBatch.evaluate(snap, ts);
+            near(values, Array.from(ts).flatMap(t => [t, t * t]), 1e-12);
+            expect(ComputeContext.profiler.getStats().filter(s => s.operation === 'spline.evaluate' && s.backend === 'simd')).to.have.length(0);
+        } finally {
+            ComputeContext.profiler.disable();
+            ComputeContext.profiler.reset();
+        }
+    });
+});

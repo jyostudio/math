@@ -44,9 +44,9 @@ function evaluateKeys(position: number, first: CurveKey, last: CurveKey, pre: Cu
     const loop = before ? pre : post;
     if (loop === CurveLoopType.constant) return before ? first.value : last.value;
     if (loop === CurveLoopType.linear) {
-        // 保持原有 XNA 风格的后延伸斜率约定。
+        // 前延伸使用首关键点的入切线，后延伸使用末关键点的出切线，沿端点斜率线性外推。
         return before ? first.value - first.tangentIn * (first.position - position)
-            : last.value + first.tangentOut * (position - last.position);
+            : last.value + last.tangentOut * (position - last.position);
     }
     const period = last.position - first.position;
     if (period <= 0) return before ? first.value : last.value;

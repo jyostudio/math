@@ -8,10 +8,18 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const srcDir = path.resolve(__dirname, '../src');
 const distDir = path.resolve(__dirname, '../dist');
 
-// 保持公开子路径与类型声明一致；内部着色器源码继续按需加载。
-const entryPoints = [srcDir, path.join(srcDir, 'xr'), path.join(srcDir, 'compute')].flatMap(dir => fs.readdirSync(dir)
+/**
+ * 收集一个源码目录中的 JS 入口：排除仅保留声明供类型引用、或仅作为按需加载着色器块的内部模块。
+ * @param dir 源码目录绝对路径。
+ * @returns 需要输出 JS 入口的 .ts 文件绝对路径列表。
+ */
+const entries = dir => fs.readdirSync(dir)
     .filter(file => file.endsWith('.ts') && !file.endsWith('-gpu.ts') && file !== 'runtime.ts' && file !== 'device.ts')
-    .map(file => path.join(dir, file)));
+    .map(file => path.join(dir, file));
+// 公开模块全部输出入口；spatial/* 与 internal/* 也被公开声明以值级相对导入引用，因此同步输出 JS。
+// compute 的 runtime、device 与 *-gpu 仅在公开声明中以类型引用出现，保持为纯声明内部模块（不再从包导出暴露）。
+const entryPoints = [srcDir, path.join(srcDir, 'xr'), path.join(srcDir, 'compute'),
+    path.join(srcDir, 'spatial'), path.join(srcDir, 'internal')].flatMap(entries);
 
 /**
  * 使用 esbuild 执行一次构建。

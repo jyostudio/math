@@ -235,7 +235,22 @@ await Vector3.transformBatchAsync(src, Matrix.identity, dst); // 含上传和读
 ```
 
 - 不初始化时只用 JS。`auto` 默认探测 Wasm SIMD，只有 `webgpu: true` 或传入 `device` 时才启用 WebGPU。`ComputeContext.backend` 报告可用的最高后端，并不表示每次都使用它。
-- 自动模式下，同一 Wasm 内存中的 SoA 运算从 `simdThreshold`（默认 64 条）开始尝试 SIMD；异步运算中紧密排列的 Float32 AoS 从 `gpuThreshold`（默认 524288 条）开始尝试 GPU。阈值可按本机基准调整，不是通用性能保证。
+- 自动模式下按运算的实际默认阈值调度（记录数）；`ComputeContext.defaultThresholds` 返回这份只读默认表的快照，`thresholds` 可按运算名或前缀分组覆盖，`simdThreshold`/`gpuThreshold` 提供全局兜底（默认 64 / 524288）。没有对应内核的运算不会因全局阈值而启用该后端。阈值可按本机基准调整，不是通用性能保证。
+
+| 运算/分组 | SIMD 默认阈值 | WebGPU 默认阈值 |
+| --- | --- | --- |
+| `depthToPointCloud` | 256 | 131072 |
+| `projectXRPointCloud`、`reprojectXRDepthMap` | — | 131072 |
+| `xr.occlusionTest` | — | 65536 |
+| `xr.transformUVBatch`、`camera` | 256 | 65536 |
+| `skinning` | 256 | 32768 |
+| `noise` | — | 16384 |
+| `collision`、`culling` | 128 | 65536 |
+| `spatial`、`color`、`packing` | 256 | 131072 |
+| `spline` | 128 | 无 GPU 后端 |
+
+`SplineBatch` 只有 CPU/SIMD 路径，没有 WebGPU 内核：`evaluate`、`tangent` 和二维 `normal` 在内置多项式样条（次数不超过 3）上满足阈值时使用 Wasm SIMD，其余操作与含自定义 `SplineCurve` 段的快照使用 CPU 逐段求值。`SplinePath.compile()` 接受任意 `SplineCurve` 段：内置样条被展平为多项式与弧长表，自定义段按路径等分参数委托原对象的 `evaluate`/`tangent`/`normal`/`curvature`/`arcLength`/`sampleByDistance` 求值（其内部状态不会被快照，含自定义段时 `SplineBatch` 不启用 SIMD）。
+- `NoiseBatch` 的 WebGPU 内核只覆盖基于 Perlin 的模式（`perlin`、`fbm`、`ridged`、`turbulence`，含点列、网格与 `ComputeContext.gpu.noise` 常驻接口）。`simplex2`/`simplex3`/`simplex4`、`worley2`/`worley3`、`domainWarp`、`curlNoise` 的 `*Async` 方法与 `mode: 'simplex' | 'worley'` 的网格异步生成走分块让出事件循环的 CPU 异步路径，不承诺 GPU 加速；GPU 浮点舍入可能与 CPU 双精度中间值不同，需要逐位一致时使用同步方法。
 - `Batch.addAsync`、`dotAsync`、`normalizeAsync`、`crossAsync`、`rotateAsync`、`multiplyMatricesAsync`、`multiplyQuaternionsAsync` 参数与同步版本相同。`ComputeContext.gpu` 下的对应常驻方法去掉 `Async`，在缓冲区参数后传记录数，通用向量方法再传维度。驻留版除 `transform` 外要求独立输出缓冲区。
 - `backend: 'simd'` 使矩阵变换也能通过分块拷贝处理外部数组，但打包开销可能大于加速收益。`backend: 'webgpu'` 对符合格式的异步变换跳过规模阈值。GPU 不可用时回退到 CPU；SIMD 不可用时回退 JS。`backend: 'js'` 明确关闭加速。
 - SIMD 单精度、GPU 与 JS 的中间舍入可能不同，边界测试请使用合适容差。Float64 向量不走 GPU；`Matrix` 使用 Float32 存储系数，`MatrixBuffer` 可保留双精度矩阵元素。
@@ -255,7 +270,7 @@ npm run doc              # 生成中文 API 文档
 npm pack                 # 通过 prepack 重建后仅生成本地 npm 压缩包
 ```
 
-`npm run build:simd` 使用开发依赖 `wabt` 从可审阅的生成脚本重建 Wasm 字节。npm 构建按需加载加速模块；CDN 单文件内嵌它们，但初始化前不会编译 Wasm 或请求设备。没有 `navigator.gpu` 的环境会跳过真实设备测试。要测 GPU，可在支持 WebGPU 的浏览器中通过本地 HTTP 服务以 ES 模块加载 `benchmark/batch.js` 并配置 npm 依赖的 import map，或在提供 WebGPU 全局对象的 Node 环境运行基准。GPU 往返耗时包含读回，常驻耗时为每 16 次提交等待一次队列后折算的均值。
+`npm run build:simd` 使用开发依赖 `wabt` 从可审阅的生成脚本重建 Wasm 字节。npm 构建按需加载加速模块；CDN 单文件内嵌它们，但初始化前不会编译 Wasm 或请求设备。没有 `navigator.gpu` 的环境会以 pending 跳过真实设备测试。要测 GPU，可在支持 WebGPU 的浏览器中通过本地 HTTP 服务以 ES 模块加载 `benchmark/batch.js` 并配置 npm 依赖的 import map，或在提供 WebGPU 全局对象的 Node 环境运行基准。GPU 往返耗时包含读回，常驻耗时为每 16 次提交等待一次队列后折算的均值。
 
 三个构建入口均使用 `@jyostudio/overload/esbuild`。固定签名以 `.compile()` 结束；可提前初始化的静态重载使用类字段，跨模块优化使用相对路径具名导入。涉及循环引用的签名在首次调用时注册并编译。
 

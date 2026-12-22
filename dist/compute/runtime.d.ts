@@ -61,6 +61,11 @@ export declare const profiler: {
      */
     getStats(): OperationStats[];
 };
+/**
+ * 内置的各运算默认调度阈值只读快照（按运算或运算组分组）。
+ * 未列出的运算回退到全局阈值或内置兜底值；修改返回值不会影响运行时配置。
+ */
+export declare const defaultThresholds: Readonly<Record<string, Readonly<OperationThresholds>>>;
 /** 运行时使用的计算选项、后端模式和全局调度阈值。 */
 type Config = ComputeOptions & {
     /** 强制指定后端，`'auto'` 或省略时按阈值自动选择。 */
@@ -119,6 +124,14 @@ export declare function tuningReport(): {
  * @returns `fn` 的返回值。
  */
 export declare function measureJS<T>(operation: string, elements: number, fn: () => T): T;
+/**
+ * 在 JS 后端上异步执行并计时一次运算；用于分块让出事件循环的 CPU 异步路径。
+ * @param operation 运算名称。
+ * @param elements 处理的记录数。
+ * @param fn 返回待等待结果的异步运算函数。
+ * @returns 解析为 `fn` 返回值的 Promise。
+ */
+export declare function measureJSAsync<T>(operation: string, elements: number, fn: () => Promise<T>): Promise<T>;
 /**
  * 在 CPU 后端（JS 或 SIMD）上执行并计时一次运算；未开启分析与调优时不额外计时。
  * @param operation 运算名称。

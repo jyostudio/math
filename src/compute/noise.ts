@@ -1,10 +1,21 @@
 import { Noise, type FractalOptions } from '../noise.js';
-import { canGPU, measureJS, runGPU } from './runtime.js';
+import { canGPU, measureJS, measureJSAsync, runGPU } from './runtime.js';
 
 /** 噪声计算模式，包含基础噪声与分形变体。 */
 type Mode = 'perlin' | 'fbm' | 'ridged' | 'turbulence' | 'simplex' | 'worley';
 /** 空间维度：2 表示二维，3 表示三维。 */
 type Dimension = 2 | 3;
+
+/** 异步 CPU 路径每个分块处理的元素数。 */
+const CHUNK = 1 << 16;
+/** 让出事件循环，使大数组的异步 CPU 路径不长时间独占宿主线程。 */
+const yieldHost = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+/**
+ * 判断噪声模式是否存在 WebGPU 内核；GPU 只实现基于 Perlin 的模式，单纯形、Worley 与矢量噪声仅走 CPU。
+ * @param mode 噪声模式。
+ * @returns 该模式可由 WebGPU 内核执行时为 `true`。
+ */
+const gpuNoise = (mode: Mode) => mode !== 'simplex' && mode !== 'worley';
 
 /** 网格采样参数。每轴坐标 = (从零开始的下标 + offset) × scale。 */
 export interface NoiseBatchOptions extends FractalOptions {
@@ -144,13 +155,24 @@ function pointBatch(points: ArrayLike<number>, target: Float32Array | undefined,
     });
     if (!async) return cpu();
     return (async () => {
-        if (points instanceof Float32Array && canGPU(operation, count)) {
+        if (points instanceof Float32Array && gpuNoise(mode) && canGPU(operation, count)) {
             const { createNoiseGPU } = await import('./noise-gpu.js');
             if (await runGPU(operation, count, [points], out, (rec, [input], result) => {
                 createNoiseGPU(rec).sample(input, result, count, dim, options);
             })) return out;
         }
-        return cpu();
+        return measureJSAsync(operation, count, async () => {
+            const src = safe(points, out), sample = sampler(dim, options);
+            for (let start = 0; start < count; start += CHUNK) {
+                const end = Math.min(count, start + CHUNK);
+                for (let j = start; j < end; j++) {
+                    const i = j * dim;
+                    out[j] = sample(src[i], src[i + 1], dim === 3 ? src[i + 2] : 0);
+                }
+                if (end < count) await yieldHost();
+            }
+            return out;
+        });
     })();
 }
 
@@ -189,7 +211,7 @@ function grid(dim: Dimension, w: number, h: number, d: number, defaultMode: Mode
     });
     if (!async) return cpu();
     return (async () => {
-        if (mode !== 'simplex' && mode !== 'worley' && canGPU(operation, count)) {
+        if (gpuNoise(mode) && canGPU(operation, count)) {
             const { createNoiseGPU } = await import('./noise-gpu.js');
             if (await runGPU(operation, count, [], out, (rec, _, result) => {
                 const gpu = createNoiseGPU(rec);
@@ -197,7 +219,24 @@ function grid(dim: Dimension, w: number, h: number, d: number, defaultMode: Mode
                 else gpu.generateDensityField(result, w, h, d, options);
             })) return out;
         }
-        return cpu();
+        return measureJSAsync(operation, count, async () => {
+            const sample = sampler(dim, options);
+            let i = 0, pending = 0;
+            for (let z = 0; z < d; z++) {
+                const pz = (z + offsetZ) * scale;
+                for (let y = 0; y < h; y++) {
+                    const py = (y + offsetY) * scale;
+                    for (let x = 0; x < w; x++) {
+                        out[i++] = sample((x + offsetX) * scale, py, pz);
+                        if (++pending >= CHUNK && i < count) {
+                            pending = 0;
+                            await yieldHost();
+                        }
+                    }
+                }
+            }
+            return out;
+        });
     })();
 }
 
@@ -209,25 +248,81 @@ function grid(dim: Dimension, w: number, h: number, d: number, defaultMode: Mode
  * @param dim 点列维度（2 或 3）。
  * @param seed 基础种子。
  * @param strength 每轴位移强度倍率，仅域扭曲模式使用，默认 0.5。
- * @returns 写入矢量噪声结果后的输出数组。
+ * @param async 为 true 时返回分块让出事件循环的 Promise；矢量噪声没有 WebGPU 内核，仅使用 CPU。
+ * @returns 同步路径直接返回输出数组；异步路径返回解析为输出数组的 Promise。
  */
 function vectorBatch(mode: 'domainWarp' | 'curlNoise', points: ArrayLike<number>, target: Float32Array | undefined,
-    dim: Dimension, seed: number, strength = .5) {
+    dim: Dimension, seed: number, strength = .5, async = false): Float32Array | Promise<Float32Array> {
     const count = points.length / dimension(points.length, dim);
     if (!Number.isFinite(seed) || !Number.isFinite(strength)) throw new RangeError('无效的矢量噪声参数。');
-    const out = output(points.length, target);
-    return measureJS(`noise.${mode}${dim}`, count, () => {
+    const out = output(points.length, target), operation = `noise.${mode}${dim}`;
+    /**
+     * 在 CPU 上写入单个点的矢量噪声结果。
+     * @param data 已避免重叠覆盖的输入坐标。
+     * @param i 当前点的起始下标。
+     */
+    const write = (data: ArrayLike<number>, i: number) => {
+        const x = data[i], y = data[i + 1];
+        if (dim === 3) {
+            const v = mode === 'domainWarp' ? Noise.domainWarp(x, y, data[i + 2], strength, seed)
+                : Noise.curlNoise(x, y, data[i + 2], seed);
+            out[i] = v.x; out[i + 1] = v.y; out[i + 2] = v.z;
+        } else {
+            const v = mode === 'domainWarp' ? Noise.domainWarp(x, y, undefined, strength, seed)
+                : Noise.curlNoise(x, y, undefined, seed);
+            out[i] = v.x; out[i + 1] = v.y;
+        }
+    };
+    if (!async) {
+        return measureJS(operation, count, () => {
+            const src = safe(points, out);
+            for (let i = 0; i < src.length; i += dim) write(src, i);
+            return out;
+        });
+    }
+    return measureJSAsync(operation, count, async () => {
         const src = safe(points, out);
+        let pending = 0;
         for (let i = 0; i < src.length; i += dim) {
-            const x = src[i], y = src[i + 1];
-            if (dim === 3) {
-                const v = mode === 'domainWarp' ? Noise.domainWarp(x, y, src[i + 2], strength, seed)
-                    : Noise.curlNoise(x, y, src[i + 2], seed);
-                out[i] = v.x; out[i + 1] = v.y; out[i + 2] = v.z;
-            } else {
-                const v = mode === 'domainWarp' ? Noise.domainWarp(x, y, undefined, strength, seed)
-                    : Noise.curlNoise(x, y, undefined, seed);
-                out[i] = v.x; out[i + 1] = v.y;
+            write(src, i);
+            if (++pending >= CHUNK && i + dim < src.length) {
+                pending = 0;
+                await yieldHost();
+            }
+        }
+        return out;
+    });
+}
+
+/**
+ * 批量四维单纯形采样；同步与异步路径共用校验和输出分配。
+ * @param points 紧密排列的 xyzw 点坐标，长度须为 4 的倍数。
+ * @param target 可选输出数组，长度须为 points.length / 4；可与输入共享内存。
+ * @param seed 有限噪声种子。
+ * @param async 为 true 时返回分块让出事件循环的 Promise；四维单纯形没有 WebGPU 内核，仅使用 CPU。
+ * @returns 同步路径直接返回输出数组；异步路径返回解析为输出数组的 Promise。
+ */
+function simplex4Batch(points: ArrayLike<number>, target: Float32Array | undefined, seed: number,
+    async: boolean): Float32Array | Promise<Float32Array> {
+    if (!Number.isSafeInteger(points.length) || points.length < 0 || points.length % 4 || !Number.isFinite(seed)) {
+        throw new RangeError('期望 xyzw 点记录和有限种子。');
+    }
+    const out = output(points.length / 4, target), count = out.length, operation = 'noise.simplex4';
+    if (!async) {
+        return measureJS(operation, count, () => {
+            const src = safe(points, out);
+            for (let i = 0, j = 0; i < src.length; i += 4) out[j++] = Noise.simplex4(src[i], src[i + 1], src[i + 2], src[i + 3], seed);
+            return out;
+        });
+    }
+    return measureJSAsync(operation, count, async () => {
+        const src = safe(points, out);
+        let j = 0, pending = 0;
+        for (let i = 0; i < src.length; i += 4) {
+            out[j++] = Noise.simplex4(src[i], src[i + 1], src[i + 2], src[i + 3], seed);
+            if (++pending >= CHUNK && j < count) {
+                pending = 0;
+                await yieldHost();
             }
         }
         return out;
@@ -238,6 +333,8 @@ function vectorBatch(mode: 'domainWarp' | 'curlNoise', points: ArrayLike<number>
  * 批量噪声：点列为紧密 xy、xyz 或 xyzw，网格按 x、y、z 由快到慢连续排列，不做颜色映射。
  * 输出为连续 Float32Array；传入 out 时长度须恰好匹配。Async 在可用时使用 GPU f32，
  * 舍入可能与 CPU 双精度中间值略有不同；跨设备需逐位复现时请用同步方法。
+ * WebGPU 噪声仅支持基于 Perlin 的模式（perlin、fbm、ridged、turbulence）；单纯形、Worley 与矢量噪声的
+ * Async 方法没有 GPU 内核，走分块让出事件循环的 CPU 异步路径。
  */
 export class NoiseBatch {
     /**
@@ -288,15 +385,7 @@ export class NoiseBatch {
      * @returns 每个采样点对应的四维单纯形噪声值数组。
      */
     static simplex4(points: ArrayLike<number>, target?: Float32Array, seed = 0) {
-        if (!Number.isSafeInteger(points.length) || points.length < 0 || points.length % 4 || !Number.isFinite(seed)) {
-            throw new RangeError('期望 xyzw 点记录和有限种子。');
-        }
-        const out = output(points.length / 4, target);
-        return measureJS('noise.simplex4', out.length, () => {
-            const src = safe(points, out);
-            for (let i = 0, j = 0; i < src.length; i += 4) out[j++] = Noise.simplex4(src[i], src[i + 1], src[i + 2], src[i + 3], seed);
-            return out;
-        });
+        return simplex4Batch(points, target, seed, false) as Float32Array;
     }
     /**
      * 二维最近特征点距离。
@@ -367,7 +456,7 @@ export class NoiseBatch {
             seed?: number;
         } = {}
     ) {
-        return vectorBatch('domainWarp', points, out, options.dimension ?? 2, options.seed ?? 0, options.strength);
+        return vectorBatch('domainWarp', points, out, options.dimension ?? 2, options.seed ?? 0, options.strength) as Float32Array;
     }
     /**
      * 批量旋度；三维点列须显式传 dimension: 3。
@@ -386,7 +475,7 @@ export class NoiseBatch {
             seed?: number;
         } = {}
     ) {
-        return vectorBatch('curlNoise', points, out, options.dimension ?? 2, options.seed ?? 0);
+        return vectorBatch('curlNoise', points, out, options.dimension ?? 2, options.seed ?? 0) as Float32Array;
     }
     /**
      * 异步二维 Perlin 点列采样并回读。
@@ -417,6 +506,116 @@ export class NoiseBatch {
      */
     static async fbmAsync(points: ArrayLike<number>, out?: Float32Array, options: NoisePointOptions = {}) {
         return fractalBatch('fbm', points, out, options, true);
+    }
+    /**
+     * 异步二维单纯形点列采样；GPU 没有单纯形内核，走分块 CPU 异步路径。
+     * @param points 紧密排列的 xy 点坐标，长度须为偶数。
+     * @param out 可选输出数组，长度须为 points.length / 2；可与输入共享内存。
+     * @param seed 噪声种子，默认 0。
+     * @returns 解析为结果数组的 Promise；结果与同步 `simplex2` 一致。
+     */
+    static async simplex2Async(points: ArrayLike<number>, out?: Float32Array, seed = 0) {
+        return pointBatch(points, out, 2, 'simplex', { seed }, true);
+    }
+    /**
+     * 异步三维单纯形点列采样；GPU 没有单纯形内核，走分块 CPU 异步路径。
+     * @param points 紧密排列的 xyz 点坐标，长度须为 3 的倍数。
+     * @param out 可选输出数组，长度须为 points.length / 3；可与输入共享内存。
+     * @param seed 噪声种子，默认 0。
+     * @returns 解析为结果数组的 Promise；结果与同步 `simplex3` 一致。
+     */
+    static async simplex3Async(points: ArrayLike<number>, out?: Float32Array, seed = 0) {
+        return pointBatch(points, out, 3, 'simplex', { seed }, true);
+    }
+    /**
+     * 异步四维单纯形点列采样；GPU 没有单纯形内核，走分块 CPU 异步路径。
+     * @param points 紧密排列的 xyzw 点坐标，长度须为 4 的倍数。
+     * @param target 可选输出数组，长度须为 points.length / 4；可与输入共享内存。
+     * @param seed 有限噪声种子，默认 0。
+     * @returns 解析为结果数组的 Promise；结果与同步 `simplex4` 一致。
+     */
+    static async simplex4Async(points: ArrayLike<number>, target?: Float32Array, seed = 0) {
+        return simplex4Batch(points, target, seed, true);
+    }
+    /**
+     * 异步二维最近特征点距离采样；GPU 没有 Worley 内核，走分块 CPU 异步路径。
+     * @param points 紧密排列的 xy 点坐标，长度须为偶数。
+     * @param out 可选输出数组，长度须为 points.length / 2；可与输入共享内存。
+     * @param seed 噪声种子，默认 0。
+     * @returns 解析为结果数组的 Promise；结果与同步 `worley2` 一致。
+     */
+    static async worley2Async(points: ArrayLike<number>, out?: Float32Array, seed = 0) {
+        return pointBatch(points, out, 2, 'worley', { seed }, true);
+    }
+    /**
+     * 异步三维最近特征点距离采样；GPU 没有 Worley 内核，走分块 CPU 异步路径。
+     * @param points 紧密排列的 xyz 点坐标，长度须为 3 的倍数。
+     * @param out 可选输出数组，长度须为 points.length / 3；可与输入共享内存。
+     * @param seed 噪声种子，默认 0。
+     * @returns 解析为结果数组的 Promise；结果与同步 `worley3` 一致。
+     */
+    static async worley3Async(points: ArrayLike<number>, out?: Float32Array, seed = 0) {
+        return pointBatch(points, out, 3, 'worley', { seed }, true);
+    }
+    /**
+     * 异步分形山脊点列采样；GPU 路径可用时使用 GPU（逐位一致性请用同步方法），否则回退分块 CPU 异步。
+     * @param points 紧密排列的点坐标，按推断维度解释为 xy 或 xyz。
+     * @param out 可选输出数组，长度须等于点数量；也参与三维维度推断。
+     * @param options 分形与维度选项，默认 {}。
+     * @returns 解析为结果数组的 Promise。
+     */
+    static async ridgedAsync(points: ArrayLike<number>, out?: Float32Array, options: NoisePointOptions = {}) {
+        return fractalBatch('ridged', points, out, options, true);
+    }
+    /**
+     * 异步分形湍流点列采样；GPU 路径可用时使用 GPU（逐位一致性请用同步方法），否则回退分块 CPU 异步。
+     * @param points 紧密排列的点坐标，按推断维度解释为 xy 或 xyz。
+     * @param out 可选输出数组，长度须等于点数量；也参与三维维度推断。
+     * @param options 分形与维度选项，默认 {}。
+     * @returns 解析为结果数组的 Promise。
+     */
+    static async turbulenceAsync(points: ArrayLike<number>, out?: Float32Array, options: NoisePointOptions = {}) {
+        return fractalBatch('turbulence', points, out, options, true);
+    }
+    /**
+     * 异步批量坐标偏移；GPU 没有矢量噪声内核，走分块 CPU 异步路径，允许原地写入。
+     * @param points 紧密排列的二维 xy 或三维 xyz 点坐标。
+     * @param out 可选输出数组，长度须与 points 相同；允许与输入共享内存。
+     * @param options 维度、强度与种子选项，默认 {}。
+     * @returns 解析为偏移后坐标数组的 Promise，结果与同步 `domainWarp` 一致。
+     */
+    static async domainWarpAsync(
+        points: ArrayLike<number>,
+        out?: Float32Array,
+        options: {
+            /** 点列维度，默认 2。 */
+            dimension?: Dimension;
+            /** 每轴位移强度倍率，默认 0.5。 */
+            strength?: number;
+            /** 基础种子，默认 0。 */
+            seed?: number;
+        } = {}
+    ) {
+        return vectorBatch('domainWarp', points, out, options.dimension ?? 2, options.seed ?? 0, options.strength, true);
+    }
+    /**
+     * 异步批量旋度噪声；GPU 没有矢量噪声内核，走分块 CPU 异步路径，三维点列须显式传 dimension: 3。
+     * @param points 紧密排列的二维 xy 或三维 xyz 点坐标。
+     * @param out 可选输出数组，长度须与 points 相同；允许与输入共享内存。
+     * @param options 维度与种子选项，默认 {}。
+     * @returns 解析为旋度向量数组的 Promise，结果与同步 `curlNoise` 一致。
+     */
+    static async curlNoiseAsync(
+        points: ArrayLike<number>,
+        out?: Float32Array,
+        options: {
+            /** 点列维度，默认 2；三维点列必须显式指定 3。 */
+            dimension?: Dimension;
+            /** 基础种子，默认 0。 */
+            seed?: number;
+        } = {}
+    ) {
+        return vectorBatch('curlNoise', points, out, options.dimension ?? 2, options.seed ?? 0, .5, true);
     }
     /**
      * 二维单通道纹理，默认 Perlin。

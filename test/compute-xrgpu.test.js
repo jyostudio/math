@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import { ComputeContext, EyeView, Matrix, Quaternion, Vector3, Viewport, projectionFromIntrinsics,
-    depthToPointCloud, depthToPointCloudAsync, projectXRPointCloud, projectXRPointCloudAsync } from '../dist/index.js';
+    depthToPointCloud, depthToPointCloudAsync, projectXRPointCloud, projectXRPointCloudAsync,
+    reprojectXRDepthMap, reprojectXRDepthMapAsync, xrOcclusionTest, xrOcclusionTestAsync } from '../dist/index.js';
 
 /**
  * 用固定针孔内参构造测试眼视图，支持逆 Z、深度范围与位置配置。
@@ -63,9 +64,41 @@ describe('XR async depth and resident WebGPU', function () {
         await rejects(projectXRPointCloudAsync(view, new Float32Array(3), 2, 1, new Float32Array(1)));
     });
 
+    it('reprojects depth maps and tests occlusion on CPU through sync and async APIs', async () => {
+        await ComputeContext.initialize({ backend: 'js' });
+        const from = eye(), to = eye(true, 'negative-one-to-one', new Vector3(.5, 0, 0));
+        const data = new Uint16Array([1000, 1000, 1000, 1000, 0, 1000, 1000, 1000]);
+        const map = { data, width: 4, height: 2, kind: 'axial', rawValueToMeters: .001 };
+        const points = new Float32Array([.5, 0, -2, .5, 0, -.5, .5, 0, -1, 0, 0, 1, NaN, 0, -1, 2, 0, -2]);
+        const expected = projectXRPointCloud(to, depthToPointCloud(from, map));
+        const sync = reprojectXRDepthMap(from, to, map);
+        same(sync, expected);
+        const backing = new Float32Array(10).fill(42), out = backing.subarray(1, 9);
+        expect(await reprojectXRDepthMapAsync(from, to, map, 4, 2, out)).to.equal(out);
+        same(out, sync);
+        expect([backing[0], backing[9]]).to.deep.equal([42, 42]);
+        const f32 = { width: 3, height: 1, kind: 'range', data: new Float32Array([2, NaN, 3]) };
+        same(await reprojectXRDepthMapAsync(from, to, f32), reprojectXRDepthMap(from, to, f32));
+        const f64 = { ...f32, data: Float64Array.from([2, NaN, 3]) };
+        same(await reprojectXRDepthMapAsync(from, to, f64), reprojectXRDepthMap(from, to, f64));
+        expect(() => reprojectXRDepthMap(from, to, map, 0)).to.throw(RangeError);
+        await rejects(reprojectXRDepthMapAsync(from, to, map, 4, 2, new Float32Array(7)));
+        await rejects(reprojectXRDepthMapAsync(from, to, map, 4, 2, new Float64Array(8)));
+        const mask = xrOcclusionTest(to, points, sync);
+        expect([...mask]).to.deep.equal([1, 0, 0, 0, 0, 0]);
+        const maskBacking = new Uint32Array(8).fill(7), maskOut = maskBacking.subarray(1, 7);
+        expect(await xrOcclusionTestAsync(to, points, sync, 4, 2, 1e-5, maskOut)).to.equal(maskOut);
+        expect([...maskOut]).to.deep.equal([1, 0, 0, 0, 0, 0]);
+        expect([maskBacking[0], maskBacking[7]]).to.deep.equal([7, 7]);
+        expect([...await xrOcclusionTestAsync(to, Float64Array.from(points), sync, 4, 2)])
+            .to.deep.equal([1, 0, 0, 0, 0, 0]);
+        await rejects(xrOcclusionTestAsync(to, points, sync, 4, 2, -1));
+        await rejects(xrOcclusionTestAsync(to, points, sync.subarray(0, 7), 4, 2));
+    });
+
     describe('real adapter', () => {
         beforeEach(async function () {
-            const adapter = await globalThis.navigator?.gpu?.requestAdapter();
+            const adapter = await globalThis.requestTestGPU();
             if (!adapter) this.skip();
             device = await adapter.requestDevice();
             await ComputeContext.initialize({ backend: 'webgpu', device });
@@ -145,6 +178,38 @@ describe('XR async depth and resident WebGPU', function () {
                 read.destroy();
                 for (const b of [raw, points, z, mask]) gpu.releaseBuffer(b);
             }
+        });
+
+        it('runs public async reprojection and occlusion on the device and falls back for Float64 input', async () => {
+            const from = eye(), to = eye(true, 'negative-one-to-one', new Vector3(.5, 0, 0));
+            const data = new Uint16Array([1000, 1000, 1000, 1000, 0, 1000, 1000, 1000]);
+            const map = { data, width: 4, height: 2, kind: 'axial', rawValueToMeters: .001 };
+            const sync = reprojectXRDepthMap(from, to, map);
+            const backing = new Float32Array(10).fill(42), out = backing.subarray(1, 9);
+            expect(await reprojectXRDepthMapAsync(from, to, map, 4, 2, out)).to.equal(out);
+            same(out, sync, 1e-5);
+            expect([backing[0], backing[9]]).to.deep.equal([42, 42]);
+            const f32 = { width: 3, height: 1, kind: 'range', data: new Float32Array([2, NaN, 3]) };
+            same(await reprojectXRDepthMapAsync(from, to, f32), reprojectXRDepthMap(from, to, f32), 1e-5);
+            const xyz = new Float32Array([.5, 0, -2, .5, 0, -.5, .5, 0, -1, 0, 0, 1, NaN, 0, -1, 2, 0, -2]);
+            expect([...await xrOcclusionTestAsync(to, xyz, sync, 4, 2)]).to.deep.equal([1, 0, 0, 0, 0, 0]);
+            ComputeContext.profiler.reset();
+            ComputeContext.profiler.enable();
+            try {
+                await reprojectXRDepthMapAsync(from, to, map, 4, 2);
+                await xrOcclusionTestAsync(to, xyz, sync, 4, 2);
+                for (const operation of ['reprojectXRDepthMap', 'xr.occlusionTest']) {
+                    const row = ComputeContext.profiler.getStats()
+                        .find(entry => entry.operation === operation && entry.backend === 'webgpu');
+                    expect(row?.calls, operation).to.be.greaterThan(0);
+                }
+            } finally {
+                ComputeContext.profiler.disable();
+                ComputeContext.profiler.reset();
+            }
+            // Float64 点云强制走 CPU，即使 GPU 已绑定。
+            expect([...await xrOcclusionTestAsync(to, Float64Array.from(xyz), sync, 4, 2)])
+                .to.deep.equal([1, 0, 0, 0, 0, 0]);
         });
     });
 });

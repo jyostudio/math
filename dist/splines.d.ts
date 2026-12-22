@@ -81,8 +81,22 @@ interface Span {
      */
     at(u: number, order: number): XYZ;
 }
-/** 路径编译时一次展平所有非零节点区间，保留各层路径等分参数的语义。 */
+/**
+ * 路径编译时一次展平所有非零节点区间，保留各层路径等分参数的语义。
+ * 内置样条产出多项式区间；自定义 SplineCurve 段产出委托区间，由编译快照按其公开求值接口调用。
+ */
 declare const source: unique symbol;
+/** 自定义段展平后的编译输入：覆盖路径等分后的全局参数区间并委托原始曲线段。 */
+interface CustomSpan<P extends Point> {
+    /** 区间在整条路径上的起始归一化参数。 */
+    readonly start: number;
+    /** 区间在整条路径上的结束归一化参数。 */
+    readonly end: number;
+    /** 被委托的自定义曲线段。 */
+    readonly curve: SplineCurve<P>;
+}
+/** 路径展平产出的单个编译区间：内置多项式段或自定义段委托。 */
+type CompiledSpan<P extends Point> = Span | CustomSpan<P>;
 /** 样条曲线的公共抽象基类，统一处理参数夹取、数值积分与最近点查询。 */
 declare abstract class Curve<P extends Point> implements SplineCurve<P> {
     /**
@@ -336,19 +350,21 @@ declare abstract class Path<P extends Point> implements SplineCurve<P> {
      */
     protected abstract zero(): P;
     /**
-     * 递归展平所有内置样条子段，并按路径层级重新分配归一化参数区间。
+     * 递归展平所有内置样条子段，并按路径层级重新分配归一化参数区间；自定义 SplineCurve 段按同样区间委托。
      * @param parents 当前递归路径上的祖先集合，用于检测循环引用；默认新建空集合，递归期间会临时加入并移出当前路径。
-     * @returns 按参数递增顺序生成展平后的多项式段。
+     * @returns 按参数递增顺序生成展平后的多项式段或自定义段委托。
      */
-    [source](parents?: Set<Path<P>>): Iterable<Span>;
+    [source](parents?: Set<Path<P>>): Iterable<CompiledSpan<P>>;
     /**
-     * 展平内置样条组成的路径，弧长表不包含不连续段之间的空隙。
-     * @param options 弧长表的编译选项；省略时使用默认采样数。
-     * @returns 包含展平多项式段和弧长表的独立编译快照。
+     * 编译路径为独立快照。内置样条被展平为多项式段并建立弧长表；自定义 SplineCurve 段按公开接口委托求值，
+     * 因此其内部状态变化会反映到快照中，且含自定义段的快照不参与 SIMD 批量内核。弧长表不包含不连续段之间的空隙。
+     * @param options 弧长表的编译选项；省略时使用默认采样数；自定义段仍按其自身弧长实现查询。
+     * @returns 包含内置多项式段、自定义段委托和弧长表的独立编译快照。
      */
     compile(options?: SplineCompileOptions): CompiledSpline<P>;
     /**
-     * 追加一段曲线，返回路径本身。
+     * 追加一段曲线，返回路径本身。任意 `SplineCurve` 均可加入；`compile()` 会展平内置样条，
+     * 对自定义段按其公开求值接口委托，不再抛出“仅支持内置样条”的错误。
      * @param segment 追加到末尾的曲线段，按该段的参数区间参与后续查询。
      * @returns 当前路径实例，便于链式调用。
      */

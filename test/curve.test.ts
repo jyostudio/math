@@ -126,35 +126,44 @@ describe('Curve', () => {
             curve.keys.add(new CurveKey(1, 10));
             curve.computeTangents(CurveTangent.linear);
 
-            // PreLoop 线性外推：value - tangentIn * (first.pos - pos)
-            // 起点处的 tangentIn 为 0，因此结果保持 0？
-            // 等等，computeTangents(Linear) 会把第一个关键帧的 tangentIn 设为 0 吗？
-            // 查看实现：
-            // 若 keyIndex > 0，则……；否则……
-            // 对 tangentInType 执行 switch 分支……
-            // 线性分支（case linear）：key.tangentIn = v - v0;
-            // 下标为 0 时：p0=p=p1=0，v0=v=v1=0，因此 tangentIn=0。
-            
-            // 手动设置第一个关键帧的 tangentIn，以测试 PreLoop 的线性模式
-            curve.keys[0].tangentIn = 1; 
+            // 线性切线计算会把首关键点的 tangentIn 设为 0；手动设置以覆盖 PreLoop 的线性分支。
+            curve.keys[0].tangentIn = 1;
             curve.preLoop = CurveLoopType.linear;
-            // 求值 evaluate(-1)：first.value(0) - 1 * (0 - (-1)) = 0 - 1*1 = -1。
+            // 求值 evaluate(-1)：first.value(0) - 1 * (0 - (-1)) = -1。
             expect(curve.evaluate(-1)).to.equal(-1);
 
-            // PostLoop 线性外推：last.value + first.tangentOut * (pos - last.pos)
-            // 等等，实现写的是 last.value + first.tangentOut * ...？
-            // 通常会使用 last.tangentOut 吧？
-            // 代码：return last.value + first.tangentOut * (position - last.position);
-            // 这看起来像是缺陷，也可能是 XNA 的特定行为（循环逻辑泄漏？）。
-            // XNA 文档写道：“Linear（线性）：曲线将从最后一个点起按线性方式延续。”
-            // 通常应使用最后一个点处的斜率。
-            // 但代码使用的是 `first.tangentOut`。
-            // 暂时以代码实现为准，并据此编写测试。
-            
+            // 后延伸必须使用末关键点的 tangentOut，而不是首关键点的 tangentOut。
             curve.keys[0].tangentOut = 2;
+            curve.keys[1].tangentIn = -3;
+            curve.keys[1].tangentOut = 4;
             curve.postLoop = CurveLoopType.linear;
-            // 求值 evaluate(2)：10 + 2 * (2 - 1) = 12。
-            expect(curve.evaluate(2)).to.equal(12);
+            // 求值 evaluate(2)：last.value(10) + last.tangentOut(4) * (2 - 1) = 14。
+            expect(curve.evaluate(2)).to.equal(14);
+            expect(curve.evaluate(2)).to.not.equal(10 + curve.keys[0].tangentOut * (2 - 1));
+        });
+
+        it('extends linearly from the last key tangent in evaluate() and createSampler()', () => {
+            const curve = new Curve();
+            curve.keys.addRange([new CurveKey(0, 5, 2, 3), new CurveKey(4, 11, -3, 7)]);
+            curve.preLoop = CurveLoopType.linear;
+            curve.postLoop = CurveLoopType.linear;
+
+            // 首尾切线不同，确保后延伸不会误用首关键点的 tangentOut。
+            expect(curve.keys[0].tangentOut).to.equal(3);
+            expect(curve.keys[1].tangentOut).to.equal(7);
+            expect(curve.evaluate(6)).to.equal(25); // 11 + 7 * (6 - 4)
+            expect(curve.evaluate(6)).to.not.equal(11 + 3 * (6 - 4));
+            expect(curve.evaluate(-2)).to.equal(1); // 5 - 2 * (0 - (-2))
+
+            const sample = curve.createSampler();
+            expect(sample(6)).to.equal(25);
+            expect(sample(-2)).to.equal(1);
+            for (const t of [-10, -2, 0, 2, 4, 6, 10]) {
+                expect(sample(t), `sampler(${t})`).to.equal(curve.evaluate(t));
+            }
+            curve.keys[1].tangentOut = 100;
+            expect(sample(6)).to.equal(25);
+            expect(curve.evaluate(6)).to.equal(211);
         });
 
         it('equals', () => {

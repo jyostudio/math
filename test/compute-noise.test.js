@@ -88,10 +88,67 @@ describe('NoiseBatch', function () {
         expect([...seeded(-1)]).not.to.deep.equal([...seeded(0)]);
     });
 
+    it('provides async counterparts for simplex, worley, ridged, turbulence and vector noise', async () => {
+        const base = Float32Array.from({ length: 7 * 4 }, (_, i) => Math.sin(i * 1.618) * 2.5);
+        for (const [name, dim] of [['simplex2', 2], ['simplex3', 3], ['simplex4', 4], ['worley2', 2], ['worley3', 3]]) {
+            const input = base.subarray(0, 7 * dim);
+            const expected = NoiseBatch[name](input, undefined, 17);
+            const pending = NoiseBatch[name + 'Async'](input, undefined, 17);
+            expect(pending, name).to.be.instanceOf(Promise);
+            const actual = await pending;
+            expect(actual, name).to.be.instanceOf(Float32Array);
+            expect([...actual], name).to.deep.equal([...expected]);
+            const out = new Float32Array(7);
+            expect(await NoiseBatch[name + 'Async'](input, out, 17)).to.equal(out);
+            expect([...out], name).to.deep.equal([...expected]);
+        }
+        for (const op of ['fbm', 'ridged', 'turbulence']) {
+            for (const dim of [2, 3]) {
+                const input = Float32Array.from({ length: 5 * dim }, (_, i) => Math.cos(i * .73) * 4);
+                const options = { ...params, dimension: dim };
+                const expected = NoiseBatch[op](input, undefined, options);
+                const pending = NoiseBatch[op + 'Async'](input, undefined, options);
+                expect(pending, op).to.be.instanceOf(Promise);
+                expect([...await pending], op).to.deep.equal([...expected]);
+            }
+        }
+        for (const op of ['domainWarp', 'curlNoise']) for (const dimension of [2, 3]) {
+            const input = Float32Array.from({ length: 5 * dimension }, (_, i) => Math.sin(i * .41) * 3);
+            const options = { dimension, seed: 9, ...(op === 'domainWarp' ? { strength: .8 } : {}) };
+            const expected = NoiseBatch[op](input, undefined, options);
+            const pending = NoiseBatch[op + 'Async'](input, undefined, options);
+            expect(pending, op).to.be.instanceOf(Promise);
+            expect([...await pending], op).to.deep.equal([...expected]);
+            const inPlace = input.slice();
+            expect(await NoiseBatch[op + 'Async'](inPlace, inPlace, options)).to.equal(inPlace);
+            expect([...inPlace], op).to.deep.equal([...expected]);
+        }
+        for (const pending of [NoiseBatch.simplex2Async(new Float32Array(3)), NoiseBatch.worley3Async([1, 2]),
+            NoiseBatch.simplex4Async(new Float32Array(3)),
+            NoiseBatch.domainWarpAsync(new Float32Array(3), undefined, { dimension: 2 }),
+            NoiseBatch.curlNoiseAsync([1, 2], undefined, { dimension: 3 })]) {
+            const error = await pending.then(() => undefined, reason => reason);
+            expect(error).to.be.instanceOf(RangeError);
+        }
+    });
+
+    it('yields to the host in chunks for long CPU async noise batches', async () => {
+        const count = 70000;
+        const points = Float32Array.from({ length: count * 2 }, (_, i) => Math.sin(i * .001) * 2);
+        let timerFired = false;
+        const timer = new Promise(resolve => setTimeout(() => { timerFired = true; resolve(); }, 0));
+        const pending = NoiseBatch.simplex2Async(points, undefined, 3);
+        expect(pending).to.be.instanceOf(Promise);
+        await pending;
+        expect(timerFired).to.be.true;
+        await timer;
+        close(await pending, NoiseBatch.simplex2(points, undefined, 3));
+    });
+
     describe('WebGPU noise', () => {
         let device;
         beforeEach(async function () {
-            const adapter = await globalThis.navigator?.gpu?.requestAdapter();
+            const adapter = await globalThis.requestTestGPU();
             if (!adapter) this.skip();
             device = await adapter.requestDevice();
             await ComputeContext.initialize({ backend: 'webgpu', device });
@@ -141,6 +198,60 @@ describe('NoiseBatch', function () {
                     read.destroy();
                     texture.destroy();
                 }
+            }
+        });
+        it('runs ridged and turbulence on the GPU and exposes them on the resident noise interface', async () => {
+            const count = 113;
+            const points = Float32Array.from({ length: count * 2 }, (_, i) => Math.sin(i * 2.13) * 5.3);
+            for (const mode of ['ridged', 'turbulence']) {
+                const options = { ...params, dimension: 2 };
+                close(await NoiseBatch[mode + 'Async'](points, undefined, options), NoiseBatch[mode](points, undefined, options));
+            }
+            const residentCount = 17;
+            const input = Float32Array.from({ length: residentCount * 3 }, (_, i) => Math.sin(i * 1.7) * 3);
+            const src = device.createBuffer({ size: input.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+            const dst = device.createBuffer({ size: residentCount * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+            const read = device.createBuffer({ size: 256, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+            try {
+                device.queue.writeBuffer(src, 0, input);
+                for (const mode of ['ridged', 'turbulence']) {
+                    device.pushErrorScope('validation');
+                    ComputeContext.gpu.noise[mode](src, dst, residentCount, { ...params, dimension: 3 });
+                    expect((await device.popErrorScope())?.message).to.equal(undefined);
+                    const encoder = device.createCommandEncoder();
+                    encoder.copyBufferToBuffer(dst, 0, read, 0, residentCount * 4);
+                    device.queue.submit([encoder.finish()]);
+                    await read.mapAsync(GPUMapMode.READ);
+                    const values = new Float32Array(read.getMappedRange(), 0, residentCount).slice();
+                    read.unmap();
+                    close(values, NoiseBatch[mode](input, undefined, { ...params, dimension: 3 }));
+                }
+            } finally {
+                src.destroy();
+                dst.destroy();
+                read.destroy();
+            }
+        });
+        it('keeps simplex, worley and vector noise async methods on the CPU even with a GPU bound', async () => {
+            const input = Float32Array.from({ length: 9 * 2 }, (_, i) => Math.sin(i * 1.3) * 2);
+            ComputeContext.profiler.reset();
+            ComputeContext.profiler.enable();
+            try {
+                for (const name of ['simplex2Async', 'worley2Async']) {
+                    const result = await NoiseBatch[name](input, undefined, 3);
+                    expect([...result]).to.deep.equal([...NoiseBatch[name.replace('Async', '')](input, undefined, 3)]);
+                }
+                for (const name of ['domainWarpAsync', 'curlNoiseAsync']) {
+                    const options = { dimension: 2, seed: 3, ...(name === 'domainWarpAsync' ? { strength: .7 } : {}) };
+                    const result = await NoiseBatch[name](input, undefined, options);
+                    expect([...result]).to.deep.equal([...NoiseBatch[name.replace('Async', '')](input, undefined, options)]);
+                }
+                const gpuRows = ComputeContext.profiler.getStats()
+                    .filter(row => row.backend === 'webgpu' && /^noise\.(simplex|worley|domainWarp|curlNoise)/.test(row.operation));
+                expect(gpuRows).to.have.length(0);
+            } finally {
+                ComputeContext.profiler.disable();
+                ComputeContext.profiler.reset();
             }
         });
     });
